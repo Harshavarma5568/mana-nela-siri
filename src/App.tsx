@@ -261,7 +261,7 @@ export default function App() {
     <header className="topbar">
       <button className="brand" onClick={() => go('home')}>
         <img className="brand-logo" src={assetUrl("/brand/mana-nela-siri-logo.png")} alt="Mana Nela Siri" />
-        <span className="brand-copy"><strong>MANA NELA SIRI</strong><small>à°®à°¨ à°¨à±‡à°² à°¸à°¿à°°à°¿ Â· THE RICHNESS OF OUR SOIL</small></span>
+        <span className="brand-copy"><strong>MANA NELA SIRI</strong><small>మన నేల సిరి · THE RICHNESS OF OUR SOIL</small></span>
       </button>
       <nav className="desktop-nav">
         <button onClick={() => go('home')}>Our story</button>
@@ -275,7 +275,7 @@ export default function App() {
     </header>
   )
 
-  const footer = <footer className="bottom-bar"><span>Â© MANA NELA SIRI</span><span>THE RICHNESS OF OUR SOIL</span><button onClick={() => go('products')}>EXPLORE COLLECTION <ArrowRight size={14}/></button></footer>
+  const footer = <footer className="bottom-bar"><span>© MANA NELA SIRI</span><span>THE RICHNESS OF OUR SOIL</span><button onClick={() => go('products')}>EXPLORE COLLECTION <ArrowRight size={14}/></button></footer>
 
   return (
     <main className="app-shell">
@@ -290,19 +290,19 @@ export default function App() {
               type="button"
               aria-label="Close mini cart"
               onClick={() => setMiniCartOpen(false)}
-            >Ã—</button>
+            >×</button>
           </div>
           <div className="mns-mini-cart-product">
             <img src={lastAddedProduct.image} alt={lastAddedProduct.name} />
             <div>
               <strong>{lastAddedProduct.name}</strong>
-              <span>{lastAdded?.pack} Â· Quantity {lastAddedQuantity}</span>
-              <small>â‚¹{lastAddedProduct.price * (lastAdded?.pack === '1 litre' ? 2 : 1)} demo price</small>
+              <span>{lastAdded?.pack} · Quantity {lastAddedQuantity}</span>
+              <small>₹{lastAddedProduct.price * (lastAdded?.pack === '1 litre' ? 2 : 1)} demo price</small>
             </div>
           </div>
           <div className="mns-mini-cart-footer">
             <span>{cartCount} item(s) in your bag</span>
-            <strong>â‚¹{cartTotal.toLocaleString('en-IN')}</strong>
+            <strong>₹{cartTotal.toLocaleString('en-IN')}</strong>
           </div>
           <div className="mns-mini-cart-actions">
             <button type="button" onClick={() => { setMiniCartOpen(false); go('cart') }}>
@@ -323,13 +323,13 @@ export default function App() {
             <h1>Pure roots.<br/><em>Pure goodness.</em></h1>
             <p className="hero-description">Celebrating the richness of our soil through traditional oils, thoughtful craftsmanship and the goodness of nature.</p>
             <div className="hero-buttons"><button className="primary-button" onClick={() => go('products')}>Discover our oils <ArrowRight size={17}/></button><button className="text-button" onClick={() => go('products')}>Explore the collection</button></div>
-            <div className="hero-footnote">ðŸŒ¿ INSPIRED BY THE LAND. MADE WITH TRADITION.</div>
+            <div className="hero-footnote">🌿 INSPIRED BY THE LAND. MADE WITH TRADITION.</div>
           </div>
           <div className="hero-art basava-hero"><div className="art-glow"/><div className="basava-artwork-wrap"><img className="basava-artwork" src={assetUrl("/brand/basava-hero.png")} alt="Basava, the traditional bull of Mana Nela Siri"/></div></div>
-          <div className="hero-side-label">NATURE Â· HERITAGE Â· PURITY</div>
+          <div className="hero-side-label">NATURE · HERITAGE · PURITY</div>
         </section>
         <section className="mns-home-strip"><div><span>OUR COLLECTION</span><h2>From nature, for your home.</h2></div><button className="primary-button" onClick={() => go('products')}>Shop all oils <ArrowRight size={16}/></button></section>
-        <section className="mns-mini-grid">{products.slice(0, 3).map(p => <button className="mns-mini-card" key={p.id} onClick={() => {setActive(p.id);go('detail')}}><img src={p.image} alt={p.name}/><strong>{p.name}</strong><span>Explore product â†’</span></button>)}</section>
+        <section className="mns-mini-grid">{products.slice(0, 3).map(p => <button className="mns-mini-card" key={p.id} onClick={() => {setActive(p.id);go('detail')}}><img src={p.image} alt={p.name}/><strong>{p.name}</strong><span>Explore product →</span></button>)}</section>
       </>}
 
       {screen === 'products' && <section className="collection-screen">
@@ -351,7 +351,7 @@ export default function App() {
               <span className="collection-card-info">
                 <span className="collection-card-tag">{p.tag}</span>
                 <strong>{p.name}</strong>
-                <b>â‚¹{p.price} <small>/ 500 ml demo</small></b>
+                <b>₹{p.price} <small>/ 500 ml demo</small></b>
                 <span className="collection-card-link">
                   VIEW PRODUCT <ArrowRight size={14} />
                 </span>
@@ -383,18 +383,18 @@ export default function App() {
           </div>
         </div><div className="detail-copy">
           <span className="product-tag">{product.tag}</span><h1>{product.name}</h1><p>{product.subtitle}</p><div className="product-rule"/>
-          <div className="detail-fact"><span>500 ML</span><strong>â‚¹{product.price} <small>(demo price)</small></strong></div>
-          <div className="detail-fact"><span>1 LITRE</span><strong>â‚¹{product.price * 2} <small>(demo price)</small></strong></div>
+          <div className="detail-fact"><span>500 ML</span><strong>₹{product.price} <small>(demo price)</small></strong></div>
+          <div className="detail-fact"><span>1 LITRE</span><strong>₹{product.price * 2} <small>(demo price)</small></strong></div>
           <p className="detail-note">Demonstration prices and pack sizes only. Confirm actual prices and availability before launch.</p>
           <div className="mns-buy-row"><button className="primary-button" onClick={e => add(product.id, '500 ml', e.currentTarget)}>Add 500 ml <ShoppingBag size={16}/></button><button className="primary-button" onClick={e => add(product.id, '1 litre', e.currentTarget)}>Add 1 litre <Plus size={16}/></button></div>
-          <div className="product-controls"><button onClick={() => setActive(products[(products.findIndex(p => p.id === active) + products.length - 1) % products.length].id)}><ArrowLeft size={18}/></button><span>{products.findIndex(p => p.id === active) + 1} â€” 05</span><button onClick={() => setActive(products[(products.findIndex(p => p.id === active) + 1) % products.length].id)}><ArrowRight size={18}/></button></div>
+          <div className="product-controls"><button onClick={() => setActive(products[(products.findIndex(p => p.id === active) + products.length - 1) % products.length].id)}><ArrowLeft size={18}/></button><span>{products.findIndex(p => p.id === active) + 1} — 05</span><button onClick={() => setActive(products[(products.findIndex(p => p.id === active) + 1) % products.length].id)}><ArrowRight size={18}/></button></div>
         </div></div>
       </section>}
 
       {screen === 'cart' && <section className="mns-page"><button className="back-to-collection" onClick={() => go('products')}><ArrowLeft size={16}/> CONTINUE SHOPPING</button><h1>Your <em>shopping bag.</em></h1>
         {!cart.length ? <div className="mns-empty"><ShoppingCart size={40}/><h2>Your bag is empty</h2><button className="primary-button" onClick={() => go('products')}>Explore oils</button></div> : <>
-          <div className="mns-cart-list">{cart.map(item => {const p = products.find(x => x.id === item.productId);if(!p)return null;const price=p.price*(item.pack==='1 litre'?2:1);return <div className="mns-cart-item" key={item.productId+item.pack}><img src={p.image} alt={p.name}/><div><strong>{p.name}</strong><span>{item.pack} Â· â‚¹{price} demo</span><div className="mns-qty"><button onClick={() => changeQty(item.productId,item.pack,-1)}><Minus size={14}/></button><b>{item.quantity}</b><button onClick={() => changeQty(item.productId,item.pack,1)}><Plus size={14}/></button></div></div><strong>â‚¹{price*item.quantity}</strong><button aria-label="Remove item" onClick={() => remove(item.productId,item.pack)}><Trash2 size={17}/></button></div>})}</div>
-          <div className="mns-summary"><span>Demo subtotal</span><strong>â‚¹{cartTotal.toLocaleString('en-IN')}</strong><p>Delivery charges are not included in this demonstration.</p><button className="primary-button" onClick={() => go('checkout')}>Proceed to checkout <ArrowRight size={16}/></button></div>
+          <div className="mns-cart-list">{cart.map(item => {const p = products.find(x => x.id === item.productId);if(!p)return null;const price=p.price*(item.pack==='1 litre'?2:1);return <div className="mns-cart-item" key={item.productId+item.pack}><img src={p.image} alt={p.name}/><div><strong>{p.name}</strong><span>{item.pack} · ₹{price} demo</span><div className="mns-qty"><button onClick={() => changeQty(item.productId,item.pack,-1)}><Minus size={14}/></button><b>{item.quantity}</b><button onClick={() => changeQty(item.productId,item.pack,1)}><Plus size={14}/></button></div></div><strong>₹{price*item.quantity}</strong><button aria-label="Remove item" onClick={() => remove(item.productId,item.pack)}><Trash2 size={17}/></button></div>})}</div>
+          <div className="mns-summary"><span>Demo subtotal</span><strong>₹{cartTotal.toLocaleString('en-IN')}</strong><p>Delivery charges are not included in this demonstration.</p><button className="primary-button" onClick={() => go('checkout')}>Proceed to checkout <ArrowRight size={16}/></button></div>
         </>}
       </section>}
 
@@ -404,19 +404,19 @@ export default function App() {
         <label>Delivery address<textarea required value={customer.address} onChange={e => setCustomer({...customer,address:e.target.value})}/></label>
         <div className="mns-form-row"><label>City<input required value={customer.city} onChange={e => setCustomer({...customer,city:e.target.value})}/></label><label>PIN code<input required pattern="[0-9]{6}" maxLength={6} value={customer.pincode} onChange={e => setCustomer({...customer,pincode:e.target.value})}/></label></div>
         <label>Demo payment method<select value={payment} onChange={e => setPayment(e.target.value)}><option>Cash on delivery</option><option>Simulated online payment</option></select></label>
-        <div className="mns-summary"><span>Total (demo)</span><strong>â‚¹{cartTotal.toLocaleString('en-IN')}</strong><p>No real payment will be collected.</p><button className="primary-button" type="submit">Place demo order <ArrowRight size={16}/></button></div>
+        <div className="mns-summary"><span>Total (demo)</span><strong>₹{cartTotal.toLocaleString('en-IN')}</strong><p>No real payment will be collected.</p><button className="primary-button" type="submit">Place demo order <ArrowRight size={16}/></button></div>
       </form></section>}
 
-      {screen === 'success' && lastOrder && <section className="mns-page mns-success"><CheckCircle2 size={54}/><p className="eyebrow">ORDER CONFIRMED Â· DEMO</p><h1>Thank you, <em>{lastOrder.customer}.</em></h1><p>Your demonstration order has been created successfully.</p><div className="mns-order-ticket"><span>ORDER NUMBER</span><strong>{lastOrder.id}</strong><span>ORDER TOTAL</span><strong>â‚¹{lastOrder.total.toLocaleString('en-IN')}</strong><span>PAYMENT</span><strong>{lastOrder.payment}</strong></div><button className="primary-button" onClick={() => go('orders')}>View my orders <ArrowRight size={16}/></button><button className="text-button" onClick={() => go('products')}>Continue shopping</button></section>}
+      {screen === 'success' && lastOrder && <section className="mns-page mns-success"><CheckCircle2 size={54}/><p className="eyebrow">ORDER CONFIRMED · DEMO</p><h1>Thank you, <em>{lastOrder.customer}.</em></h1><p>Your demonstration order has been created successfully.</p><div className="mns-order-ticket"><span>ORDER NUMBER</span><strong>{lastOrder.id}</strong><span>ORDER TOTAL</span><strong>₹{lastOrder.total.toLocaleString('en-IN')}</strong><span>PAYMENT</span><strong>{lastOrder.payment}</strong></div><button className="primary-button" onClick={() => go('orders')}>View my orders <ArrowRight size={16}/></button><button className="text-button" onClick={() => go('products')}>Continue shopping</button></section>}
 
-      {screen === 'orders' && <section className="mns-page"><h1>My <em>orders.</em></h1><p>Demo orders placed in this browser.</p>{orders.length ? orders.map(o => <article className="mns-order-card" key={o.id}><div><strong>{o.id}</strong><span>{o.date}</span><span>{o.customer} Â· {o.phone}</span><span>{o.items.length} line item(s)</span></div><div><strong>â‚¹{o.total.toLocaleString('en-IN')}</strong><span className="mns-status">{o.status}</span></div></article>) : <div className="mns-empty"><Package size={38}/><h2>No orders yet</h2><button className="primary-button" onClick={() => go('products')}>Start shopping</button></div>}</section>}
+      {screen === 'orders' && <section className="mns-page"><h1>My <em>orders.</em></h1><p>Demo orders placed in this browser.</p>{orders.length ? orders.map(o => <article className="mns-order-card" key={o.id}><div><strong>{o.id}</strong><span>{o.date}</span><span>{o.customer} · {o.phone}</span><span>{o.items.length} line item(s)</span></div><div><strong>₹{o.total.toLocaleString('en-IN')}</strong><span className="mns-status">{o.status}</span></div></article>) : <div className="mns-empty"><Package size={38}/><h2>No orders yet</h2><button className="primary-button" onClick={() => go('products')}>Start shopping</button></div>}</section>}
 
       {screen === 'admin' && <section className="mns-page mns-admin">
         {!adminLogged ? <div className="mns-login"><LayoutDashboard size={36}/><h1>Store <em>administration.</em></h1><p>Demonstration access only. Default password: <b>admin123</b></p><form onSubmit={e => {e.preventDefault();if(adminPassword==='admin123')setAdminLogged(true);else setNotice('Incorrect demo password')}}><label>Demo password<input type="password" value={adminPassword} onChange={e => setAdminPassword(e.target.value)} required/></label><button className="primary-button">Enter dashboard <ArrowRight size={16}/></button></form></div> : <>
           <div className="mns-admin-head"><div><span className="eyebrow">STORE CONTROL CENTRE</span><h1>Admin <em>dashboard.</em></h1></div><button className="text-button" onClick={() => {setAdminLogged(false);setAdminPassword('')}}><LogOut size={16}/> Sign out</button></div>
-          <div className="mns-stats"><div><ShoppingBag/><span>Orders</span><strong>{orders.length}</strong></div><div><Boxes/><span>Products</span><strong>{products.length}</strong></div><div><LayoutDashboard/><span>Demo sales</span><strong>â‚¹{orders.reduce((s,o)=>s+o.total,0).toLocaleString('en-IN')}</strong></div></div>
-          <h2>Product & inventory</h2><div className="mns-admin-products">{products.map(p => <div className="mns-admin-product" key={p.id}><img src={p.image} alt={p.name}/><div><strong>{p.name}</strong><span>â‚¹{p.price} / 500 ml Â· Stock {p.stock}</span></div>{editing===p.id ? <div className="mns-edit"><input aria-label="Demo price" type="number" min="1" value={editPrice} onChange={e=>setEditPrice(e.target.value)}/><input aria-label="Stock quantity" type="number" min="0" value={editStock} onChange={e=>setEditStock(e.target.value)}/><button onClick={()=>saveProduct(p.id)}>Save</button><button onClick={()=>setEditing(null)}>Cancel</button></div> : <button className="text-button" onClick={()=>{setEditing(p.id);setEditPrice(String(p.price));setEditStock(String(p.stock))}}>Edit price / stock</button>}</div>)}</div>
-          <h2>Customer orders</h2>{orders.length ? orders.map(o=><article className="mns-order-card" key={o.id}><div><strong>{o.id} Â· {o.customer}</strong><span>{o.phone} Â· {o.address}</span><span>{o.items.map(i=>`${products.find(p=>p.id===i.productId)?.name || i.productId} (${i.pack}) Ã— ${i.quantity}`).join(', ')}</span><span>{o.payment}</span></div><div><strong>â‚¹{o.total}</strong><select value={o.status} onChange={e=>updateStatus(o.id,e.target.value)}><option>Placed</option><option>Confirmed</option><option>Packing</option><option>Dispatched</option><option>Delivered</option><option>Cancelled</option></select></div></article>) : <p>No demo orders have been placed yet.</p>}
+          <div className="mns-stats"><div><ShoppingBag/><span>Orders</span><strong>{orders.length}</strong></div><div><Boxes/><span>Products</span><strong>{products.length}</strong></div><div><LayoutDashboard/><span>Demo sales</span><strong>₹{orders.reduce((s,o)=>s+o.total,0).toLocaleString('en-IN')}</strong></div></div>
+          <h2>Product & inventory</h2><div className="mns-admin-products">{products.map(p => <div className="mns-admin-product" key={p.id}><img src={p.image} alt={p.name}/><div><strong>{p.name}</strong><span>₹{p.price} / 500 ml · Stock {p.stock}</span></div>{editing===p.id ? <div className="mns-edit"><input aria-label="Demo price" type="number" min="1" value={editPrice} onChange={e=>setEditPrice(e.target.value)}/><input aria-label="Stock quantity" type="number" min="0" value={editStock} onChange={e=>setEditStock(e.target.value)}/><button onClick={()=>saveProduct(p.id)}>Save</button><button onClick={()=>setEditing(null)}>Cancel</button></div> : <button className="text-button" onClick={()=>{setEditing(p.id);setEditPrice(String(p.price));setEditStock(String(p.stock))}}>Edit price / stock</button>}</div>)}</div>
+          <h2>Customer orders</h2>{orders.length ? orders.map(o=><article className="mns-order-card" key={o.id}><div><strong>{o.id} · {o.customer}</strong><span>{o.phone} · {o.address}</span><span>{o.items.map(i=>`${products.find(p=>p.id===i.productId)?.name || i.productId} (${i.pack}) × ${i.quantity}`).join(', ')}</span><span>{o.payment}</span></div><div><strong>₹{o.total}</strong><select value={o.status} onChange={e=>updateStatus(o.id,e.target.value)}><option>Placed</option><option>Confirmed</option><option>Packing</option><option>Dispatched</option><option>Delivered</option><option>Cancelled</option></select></div></article>) : <p>No demo orders have been placed yet.</p>}
         </>}
       </section>}
 
@@ -434,11 +434,8 @@ export default function App() {
           '--bottle-y': `${flyingBottle.moveY}px`
         } as React.CSSProperties}
       />}
-      <div className="mns-demo-note">DEMONSTRATION STORE Â· SAMPLE PRICES Â· NO REAL PAYMENTS</div>
+      <div className="mns-demo-note">DEMONSTRATION STORE · SAMPLE PRICES · NO REAL PAYMENTS</div>
     </main>
   )
 }
-
-
-
 
