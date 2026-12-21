@@ -1,4 +1,4 @@
-﻿import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   ArrowLeft, ArrowRight, ShoppingBag, Search, Plus, Minus,
   Trash2, Package, LayoutDashboard, ShoppingCart,
@@ -34,12 +34,31 @@ type Order = {
   payment: string
 }
 
+const optimizedImage = (path: string) => {
+  const filename = path.split('/').pop() || ''
+  const files: Record<string, string> = {
+    'sunflower-oil.png': 'sunflower-oil.webp',
+    'pure-peanut-oil.png': 'pure-peanut-oil.webp',
+    'kusuma-oil.png': 'kusuma-oil.webp',
+    'coconut-oil.png': 'coconut-oil.webp',
+    'sesame-oil.png': 'sesame-oil.webp',
+    'sunflower-oil.webp': 'sunflower-oil.webp',
+    'pure-peanut-oil.webp': 'pure-peanut-oil.webp',
+    'kusuma-oil.webp': 'kusuma-oil.webp',
+    'coconut-oil.webp': 'coconut-oil.webp',
+    'sesame-oil.webp': 'sesame-oil.webp'
+  }
+
+  return files[filename]
+    ? assetUrl(`/optimized/${files[filename]}`)
+    : assetUrl(path)
+}
 const initialProducts: Product[] = [
-  { id: 'sunflower', name: 'Sunflower Oil', tag: 'SUNFLOWER OIL', subtitle: 'A golden addition to your kitchen.', image: assetUrl('/products/sunflower-oil.png'), price: 220, stock: 30 },
-  { id: 'peanut', name: 'Pure Peanut Oil', tag: 'GROUNDNUT OIL', subtitle: 'Groundnut oil from the goodness of the earth.', image: assetUrl('/products/pure-peanut-oil.png'), price: 260, stock: 25 },
-  { id: 'kusuma', name: 'Kusuma Oil', tag: 'SAFFLOWER OIL', subtitle: 'Discover our Kusuma oil offering.', image: assetUrl('/products/kusuma-oil.png'), price: 280, stock: 20 },
-  { id: 'coconut', name: 'Coconut Oil', tag: 'COCONUT OIL', subtitle: 'A familiar favourite from nature.', image: assetUrl('/products/coconut-oil.png'), price: 300, stock: 22 },
-  { id: 'sesame', name: 'Sesame Oil', tag: 'GINGELLY OIL', subtitle: 'A traditional oil for everyday kitchens.', image: assetUrl('/products/sesame-oil.png'), price: 320, stock: 18 },
+  { id: 'sunflower', name: 'Sunflower Oil', tag: 'SUNFLOWER OIL', subtitle: 'A golden addition to your kitchen.', image: assetUrl('/optimized/sunflower-oil.webp'), price: 220, stock: 30 },
+  { id: 'peanut', name: 'Pure Peanut Oil', tag: 'GROUNDNUT OIL', subtitle: 'Groundnut oil from the goodness of the earth.', image: assetUrl('/optimized/pure-peanut-oil.webp'), price: 260, stock: 25 },
+  { id: 'kusuma', name: 'Kusuma Oil', tag: 'SAFFLOWER OIL', subtitle: 'Discover our Kusuma oil offering.', image: assetUrl('/optimized/kusuma-oil.webp'), price: 280, stock: 20 },
+  { id: 'coconut', name: 'Coconut Oil', tag: 'COCONUT OIL', subtitle: 'A familiar favourite from nature.', image: assetUrl('/optimized/coconut-oil.webp'), price: 300, stock: 22 },
+  { id: 'sesame', name: 'Sesame Oil', tag: 'GINGELLY OIL', subtitle: 'A traditional oil for everyday kitchens.', image: assetUrl('/optimized/sesame-oil.webp'), price: 320, stock: 18 },
 ]
 
 const read = <T,>(key: string, fallback: T): T => {
@@ -53,7 +72,7 @@ type Screen = 'home' | 'products' | 'detail' | 'cart' | 'checkout' | 'success' |
 
 export default function App() {
   const [screen, setScreen] = useState<Screen>('home')
-  const [products, setProducts] = useState<Product[]>(() => read('mns-products', initialProducts).map(p => ({ ...p, image: assetUrl(p.image) })))
+  const [products, setProducts] = useState<Product[]>(() => read('mns-products', initialProducts).map(p => ({ ...p, image: optimizedImage(p.image) })))
   const [cart, setCart] = useState<CartItem[]>(() => read('mns-cart', []))
   const [orders, setOrders] = useState<Order[]>(() => read('mns-orders', []))
   const [active, setActive] = useState('sunflower')
@@ -260,7 +279,7 @@ export default function App() {
   const header = (
     <header className="topbar">
       <button className="brand" onClick={() => go('home')}>
-        <img className="brand-logo" src={assetUrl("/brand/mana-nela-siri-logo.png")} alt="Mana Nela Siri" />
+        <img className="brand-logo" src={assetUrl("/optimized/logo.webp")} alt="Mana Nela Siri" loading="eager" decoding="async" fetchPriority="high" />
         <span className="brand-copy"><strong>MANA NELA SIRI</strong><small>మన నేల సిరి · THE RICHNESS OF OUR SOIL</small></span>
       </button>
       <nav className="desktop-nav">
@@ -325,11 +344,11 @@ export default function App() {
             <div className="hero-buttons"><button className="primary-button" onClick={() => go('products')}>Discover our oils <ArrowRight size={17}/></button><button className="text-button" onClick={() => go('products')}>Explore the collection</button></div>
             <div className="hero-footnote">🌿 INSPIRED BY THE LAND. MADE WITH TRADITION.</div>
           </div>
-          <div className="hero-art basava-hero"><div className="art-glow"/><div className="basava-artwork-wrap"><img className="basava-artwork" src={assetUrl("/brand/basava-hero.png")} alt="Basava, the traditional bull of Mana Nela Siri"/></div></div>
+          <div className="hero-art basava-hero"><div className="art-glow"/><div className="basava-artwork-wrap"><img className="basava-artwork" src={assetUrl("/optimized/basava-hero.webp")} alt="Basava, the traditional bull of Mana Nela Siri" loading="eager" decoding="async" fetchPriority="high"/></div></div>
           <div className="hero-side-label">NATURE · HERITAGE · PURITY</div>
         </section>
         <section className="mns-home-strip"><div><span>OUR COLLECTION</span><h2>From nature, for your home.</h2></div><button className="primary-button" onClick={() => go('products')}>Shop all oils <ArrowRight size={16}/></button></section>
-        <section className="mns-mini-grid">{products.slice(0, 3).map(p => <button className="mns-mini-card" key={p.id} onClick={() => {setActive(p.id);go('detail')}}><img src={p.image} alt={p.name}/><strong>{p.name}</strong><span>Explore product →</span></button>)}</section>
+        <section className="mns-mini-grid">{products.slice(0, 3).map(p => <button className="mns-mini-card" key={p.id} onClick={() => {setActive(p.id);go('detail')}}><img src={p.image} alt={p.name} loading="lazy" decoding="async"/><strong>{p.name}</strong><span>Explore product →</span></button>)}</section>
       </>}
 
       {screen === 'products' && <section className="collection-screen">
@@ -346,7 +365,7 @@ export default function App() {
               }}
             >
               <span className="collection-image-wrap">
-                <img src={p.image} alt={p.name} />
+                <img src={p.image} alt={p.name} loading="lazy" decoding="async" />
               </span>
               <span className="collection-card-info">
                 <span className="collection-card-tag">{p.tag}</span>
@@ -393,7 +412,7 @@ export default function App() {
 
       {screen === 'cart' && <section className="mns-page"><button className="back-to-collection" onClick={() => go('products')}><ArrowLeft size={16}/> CONTINUE SHOPPING</button><h1>Your <em>shopping bag.</em></h1>
         {!cart.length ? <div className="mns-empty"><ShoppingCart size={40}/><h2>Your bag is empty</h2><button className="primary-button" onClick={() => go('products')}>Explore oils</button></div> : <>
-          <div className="mns-cart-list">{cart.map(item => {const p = products.find(x => x.id === item.productId);if(!p)return null;const price=p.price*(item.pack==='1 litre'?2:1);return <div className="mns-cart-item" key={item.productId+item.pack}><img src={p.image} alt={p.name}/><div><strong>{p.name}</strong><span>{item.pack} · ₹{price} demo</span><div className="mns-qty"><button onClick={() => changeQty(item.productId,item.pack,-1)}><Minus size={14}/></button><b>{item.quantity}</b><button onClick={() => changeQty(item.productId,item.pack,1)}><Plus size={14}/></button></div></div><strong>₹{price*item.quantity}</strong><button aria-label="Remove item" onClick={() => remove(item.productId,item.pack)}><Trash2 size={17}/></button></div>})}</div>
+          <div className="mns-cart-list">{cart.map(item => {const p = products.find(x => x.id === item.productId);if(!p)return null;const price=p.price*(item.pack==='1 litre'?2:1);return <div className="mns-cart-item" key={item.productId+item.pack}><img src={p.image} alt={p.name} loading="lazy" decoding="async"/><div><strong>{p.name}</strong><span>{item.pack} · ₹{price} demo</span><div className="mns-qty"><button onClick={() => changeQty(item.productId,item.pack,-1)}><Minus size={14}/></button><b>{item.quantity}</b><button onClick={() => changeQty(item.productId,item.pack,1)}><Plus size={14}/></button></div></div><strong>₹{price*item.quantity}</strong><button aria-label="Remove item" onClick={() => remove(item.productId,item.pack)}><Trash2 size={17}/></button></div>})}</div>
           <div className="mns-summary"><span>Demo subtotal</span><strong>₹{cartTotal.toLocaleString('en-IN')}</strong><p>Delivery charges are not included in this demonstration.</p><button className="primary-button" onClick={() => go('checkout')}>Proceed to checkout <ArrowRight size={16}/></button></div>
         </>}
       </section>}
@@ -415,7 +434,7 @@ export default function App() {
         {!adminLogged ? <div className="mns-login"><LayoutDashboard size={36}/><h1>Store <em>administration.</em></h1><p>Demonstration access only. Default password: <b>admin123</b></p><form onSubmit={e => {e.preventDefault();if(adminPassword==='admin123')setAdminLogged(true);else setNotice('Incorrect demo password')}}><label>Demo password<input type="password" value={adminPassword} onChange={e => setAdminPassword(e.target.value)} required/></label><button className="primary-button">Enter dashboard <ArrowRight size={16}/></button></form></div> : <>
           <div className="mns-admin-head"><div><span className="eyebrow">STORE CONTROL CENTRE</span><h1>Admin <em>dashboard.</em></h1></div><button className="text-button" onClick={() => {setAdminLogged(false);setAdminPassword('')}}><LogOut size={16}/> Sign out</button></div>
           <div className="mns-stats"><div><ShoppingBag/><span>Orders</span><strong>{orders.length}</strong></div><div><Boxes/><span>Products</span><strong>{products.length}</strong></div><div><LayoutDashboard/><span>Demo sales</span><strong>₹{orders.reduce((s,o)=>s+o.total,0).toLocaleString('en-IN')}</strong></div></div>
-          <h2>Product & inventory</h2><div className="mns-admin-products">{products.map(p => <div className="mns-admin-product" key={p.id}><img src={p.image} alt={p.name}/><div><strong>{p.name}</strong><span>₹{p.price} / 500 ml · Stock {p.stock}</span></div>{editing===p.id ? <div className="mns-edit"><input aria-label="Demo price" type="number" min="1" value={editPrice} onChange={e=>setEditPrice(e.target.value)}/><input aria-label="Stock quantity" type="number" min="0" value={editStock} onChange={e=>setEditStock(e.target.value)}/><button onClick={()=>saveProduct(p.id)}>Save</button><button onClick={()=>setEditing(null)}>Cancel</button></div> : <button className="text-button" onClick={()=>{setEditing(p.id);setEditPrice(String(p.price));setEditStock(String(p.stock))}}>Edit price / stock</button>}</div>)}</div>
+          <h2>Product & inventory</h2><div className="mns-admin-products">{products.map(p => <div className="mns-admin-product" key={p.id}><img src={p.image} alt={p.name} loading="lazy" decoding="async"/><div><strong>{p.name}</strong><span>₹{p.price} / 500 ml · Stock {p.stock}</span></div>{editing===p.id ? <div className="mns-edit"><input aria-label="Demo price" type="number" min="1" value={editPrice} onChange={e=>setEditPrice(e.target.value)}/><input aria-label="Stock quantity" type="number" min="0" value={editStock} onChange={e=>setEditStock(e.target.value)}/><button onClick={()=>saveProduct(p.id)}>Save</button><button onClick={()=>setEditing(null)}>Cancel</button></div> : <button className="text-button" onClick={()=>{setEditing(p.id);setEditPrice(String(p.price));setEditStock(String(p.stock))}}>Edit price / stock</button>}</div>)}</div>
           <h2>Customer orders</h2>{orders.length ? orders.map(o=><article className="mns-order-card" key={o.id}><div><strong>{o.id} · {o.customer}</strong><span>{o.phone} · {o.address}</span><span>{o.items.map(i=>`${products.find(p=>p.id===i.productId)?.name || i.productId} (${i.pack}) × ${i.quantity}`).join(', ')}</span><span>{o.payment}</span></div><div><strong>₹{o.total}</strong><select value={o.status} onChange={e=>updateStatus(o.id,e.target.value)}><option>Placed</option><option>Confirmed</option><option>Packing</option><option>Dispatched</option><option>Delivered</option><option>Cancelled</option></select></div></article>) : <p>No demo orders have been placed yet.</p>}
         </>}
       </section>}
