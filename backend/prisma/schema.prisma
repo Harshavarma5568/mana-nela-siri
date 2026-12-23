@@ -1,0 +1,456 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum OrderStatus {
+  PENDING_PAYMENT
+  PAYMENT_REVIEW
+  CONFIRMED
+  PROCESSING
+  PACKED
+  SHIPPED
+  DELIVERED
+  CANCELLED
+  PAYMENT_FAILED
+  REFUNDED
+}
+
+enum PaymentReconciliationStatus {
+  NOT_REQUIRED
+  PENDING_REVIEW
+  APPROVED
+  REFUND_REQUESTED
+  RESOLVED
+}
+
+enum WebhookProcessingStatus {
+  RECEIVED
+  PROCESSING
+  PROCESSED
+  FAILED
+}
+enum PaymentStatus {
+  CREATED
+  AUTHORIZED
+  CAPTURED
+  FAILED
+  REFUNDED
+}
+
+enum PaymentProvider {
+  RAZORPAY
+}
+
+enum GatewayRefundStatus {
+  PENDING
+  PROCESSED
+  FAILED
+}
+
+enum RefundReconciliationStatus {
+  PENDING_REVIEW
+  RESOLVED
+  MANUAL_REVIEW
+}
+
+enum NotificationChannel {
+  WHATSAPP
+}
+
+enum NotificationStatus {
+  PENDING
+  SENT
+  FAILED
+}
+
+enum StockReservationStatus {
+  ACTIVE
+  CONSUMED
+  RELEASED
+  EXPIRED
+}
+enum AdminRole {
+  OWNER
+  ADMIN
+  STAFF
+}
+
+enum StockMovementType {
+  OPENING
+  PURCHASE
+  SALE
+  RETURN
+  ADJUSTMENT
+  DAMAGE
+  RESERVATION
+  RESERVATION_RELEASE
+}
+
+model Product {
+  id          String   @id @default(cuid())
+  name        String
+  slug        String   @unique
+  description String?  @db.Text
+  isActive    Boolean  @default(false)
+  sortOrder   Int      @default(0)
+
+  images      ProductImage[]
+  variants    ProductVariant[]
+
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+
+  @@index([isActive, sortOrder])
+}
+
+model ProductImage {
+  id        String   @id @default(cuid())
+  productId String
+  imageUrl  String   @db.Text
+  altText   String?
+  sortOrder Int      @default(0)
+
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([productId, sortOrder])
+}
+
+model ProductVariant {
+  id                 String   @id @default(cuid())
+  productId          String
+  sku                String   @unique
+  packLabel          String
+  pricePaise         Int
+  compareAtPricePaise Int?
+  stockQuantity      Int      @default(0)
+  isActive           Boolean  @default(false)
+
+  product            Product  @relation(fields: [productId], references: [id], onDelete: Restrict)
+  orderItems         OrderItem[]
+  stockMovements     StockMovement[]
+  stockReservations  StockReservation[]
+
+  createdAt          DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime @updatedAt @db.Timestamptz(3)
+
+  @@index([productId, isActive])
+}
+
+model Customer {
+  id        String    @id @default(cuid())
+  name      String
+  mobile    String    @unique
+
+  addresses Address[]
+  orders    Order[]
+
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime  @updatedAt @db.Timestamptz(3)
+}
+
+model Address {
+  id        String   @id @default(cuid())
+  customerId String
+  fullName  String
+  mobile    String
+  addressLine1 String
+  addressLine2 String?
+  landmark  String?
+  pincode   String
+  city      String
+  state     String
+  isDefault Boolean  @default(false)
+
+  customer  Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  @@index([customerId])
+  @@index([pincode])
+}
+
+model ShippingPincode {
+  id               String   @id @default(cuid())
+  pincode          String   @unique
+  city             String
+  state            String
+  shippingFeePaise Int
+  isServiceable    Boolean  @default(true)
+
+  createdAt        DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime @updatedAt @db.Timestamptz(3)
+}
+
+model Order {
+  id                  String      @id @default(cuid())
+  orderNumber         String      @unique
+  checkoutIdempotencyKey String   @unique
+  customerId          String?
+  status              OrderStatus @default(PENDING_PAYMENT)
+
+  customerName        String
+  customerMobile      String
+  shippingAddress1    String
+  shippingAddress2    String?
+  landmark            String?
+  pincode             String
+  city                String
+  state               String
+
+  subtotalPaise       Int
+  shippingFeePaise    Int
+  taxPaise            Int         @default(0)
+  totalPaise          Int
+
+  customer            Customer?   @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  items               OrderItem[]
+  payments            Payment[]
+  paymentAllocation  OrderPaymentAllocation?
+  notifications       NotificationLog[]
+  stockReservations   StockReservation[]
+
+  createdAt           DateTime    @default(now()) @db.Timestamptz(3)
+  updatedAt           DateTime    @updatedAt @db.Timestamptz(3)
+
+  @@index([customerId])
+  @@index([status, createdAt])
+  @@index([pincode])
+}
+
+model OrderItem {
+  id                String         @id @default(cuid())
+  orderId           String
+  productVariantId  String?
+
+  productName       String
+  variantLabel      String
+  sku               String
+  unitPricePaise    Int
+  quantity          Int
+  lineTotalPaise    Int
+
+  order             Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productVariant    ProductVariant? @relation(fields: [productVariantId], references: [id], onDelete: SetNull)
+
+  createdAt         DateTime       @default(now()) @db.Timestamptz(3)
+
+  @@index([orderId])
+  @@index([productVariantId])
+}
+
+model Payment {
+  id                  String          @id @default(cuid())
+  orderId             String
+  provider            PaymentProvider @default(RAZORPAY)
+  status              PaymentStatus   @default(CREATED)
+  amountPaise         Int
+  currency            String          @default("INR")
+  gatewayOrderId      String?         @unique
+  gatewayPaymentId    String?         @unique
+  gatewaySignature    String?
+
+  order               Order           @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  captures            PaymentCapture[]
+
+  createdAt           DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt           DateTime        @updatedAt @db.Timestamptz(3)
+reconciliationStatus PaymentReconciliationStatus @default(NOT_REQUIRED)
+reconciliationReason String?
+reviewedAt            DateTime? @db.Timestamptz(3)
+reviewedByAdminId     String?
+
+reviewedByAdmin       AdminUser? @relation("PaymentReviewedBy", fields: [reviewedByAdminId], references: [id], onDelete: SetNull)
+  @@index([orderId, status])
+  @@index([reviewedByAdminId])
+}
+
+enum PaymentAllocationSource {
+  AUTOMATIC
+  ADMIN_APPROVED
+}
+enum CaptureReconciliationStatus {
+  PENDING_REVIEW
+  ALLOCATED_TO_ORDER
+  DUPLICATE_REVIEW
+  LATE_PAYMENT_REVIEW
+  REFUND_PENDING
+  REFUNDED
+}
+model PaymentCapture {
+  id              String   @id @default(cuid())
+  paymentId       String
+  gatewayPaymentId String  @unique
+  amountPaise     Int
+  currency        String   @default("INR")
+  reconciliationStatus CaptureReconciliationStatus @default(PENDING_REVIEW)
+  gatewayCreatedAt DateTime @db.Timestamptz(3)
+  recordedAt       DateTime @default(now()) @db.Timestamptz(3)
+
+  payment         Payment  @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  allocation      OrderPaymentAllocation?
+
+  refunds         Refund[]
+  createdAt       DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([paymentId, gatewayCreatedAt])
+}
+model WebhookEvent {
+  id                String                 @id @default(cuid())
+  provider          String
+  providerEventId   String                 @unique
+  eventType         String
+  payload           Json?
+  processingStatus  WebhookProcessingStatus @default(RECEIVED)
+  processingAttempts Int                   @default(0)
+  lockedUntil       DateTime?              @db.Timestamptz(3)
+  lastAttemptAt     DateTime?              @db.Timestamptz(3)
+  processedAt       DateTime?              @db.Timestamptz(3)
+  processingError   String?                @db.Text
+
+  createdAt         DateTime               @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime               @updatedAt @db.Timestamptz(3)
+
+  @@index([provider, eventType])
+  @@index([processingStatus, lockedUntil])
+}
+
+model StockMovement {
+  id               String            @id @default(cuid())
+  productVariantId String
+  movementType     StockMovementType
+  quantityChange   Int
+  reason           String?
+  referenceId      String?
+
+  productVariant   ProductVariant    @relation(fields: [productVariantId], references: [id], onDelete: Restrict)
+
+  createdAt        DateTime          @default(now()) @db.Timestamptz(3)
+
+  @@index([productVariantId, createdAt])
+}
+
+model NotificationLog {
+  id          String             @id @default(cuid())
+  orderId     String?
+  channel     NotificationChannel
+  status      NotificationStatus @default(PENDING)
+  recipient   String
+  template    String
+  providerId  String?
+  error       String?            @db.Text
+
+  order       Order?             @relation(fields: [orderId], references: [id], onDelete: SetNull)
+
+  createdAt   DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime           @updatedAt @db.Timestamptz(3)
+
+  @@index([orderId, createdAt])
+  @@index([status, createdAt])
+}
+
+model AdminUser {
+  id           String    @id @default(cuid())
+  name         String
+  email        String    @unique
+  passwordHash String
+  role         AdminRole @default(STAFF)
+  isActive     Boolean   @default(true)
+
+  auditLogs    AuditLog[]
+  approvedPaymentAllocations OrderPaymentAllocation[] @relation("PaymentAllocationApprovedBy")
+reviewedPayments Payment[] @relation("PaymentReviewedBy")
+
+  reviewedRefunds  Refund[]  @relation("RefundReviewedBy")
+  createdAt    DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime  @updatedAt @db.Timestamptz(3)
+}
+
+model AuditLog {
+  id         String     @id @default(cuid())
+  adminId    String?
+  action     String
+  entityType String
+  entityId   String?
+  metadata   Json?
+
+  admin      AdminUser? @relation(fields: [adminId], references: [id], onDelete: SetNull)
+
+  createdAt  DateTime   @default(now()) @db.Timestamptz(3)
+
+  @@index([adminId, createdAt])
+  @@index([entityType, entityId])
+}
+
+model StockReservation {
+  id               String                 @id @default(cuid())
+  orderId          String
+  productVariantId String
+  quantity         Int
+  status           StockReservationStatus @default(ACTIVE)
+  expiresAt        DateTime               @db.Timestamptz(3)
+  consumedAt       DateTime?              @db.Timestamptz(3)
+  releasedAt       DateTime?              @db.Timestamptz(3)
+
+  order            Order                  @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  productVariant   ProductVariant         @relation(fields: [productVariantId], references: [id], onDelete: Restrict)
+
+  createdAt        DateTime               @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime               @updatedAt @db.Timestamptz(3)
+
+  @@unique([orderId, productVariantId])
+  @@index([status, expiresAt])
+  @@index([productVariantId, status])
+  @@index([orderId])
+}
+
+model OrderPaymentAllocation {
+  id                String                  @id @default(cuid())
+  orderId           String                  @unique
+  paymentCaptureId  String                  @unique
+  source            PaymentAllocationSource
+  allocatedByAdminId String?
+  allocationReason  String?                 @db.Text
+  allocatedAt       DateTime                @default(now()) @db.Timestamptz(3)
+
+  order             Order                   @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  paymentCapture    PaymentCapture          @relation(fields: [paymentCaptureId], references: [id], onDelete: Restrict)
+  allocatedByAdmin  AdminUser?              @relation("PaymentAllocationApprovedBy", fields: [allocatedByAdminId], references: [id], onDelete: Restrict)
+
+  createdAt         DateTime                @default(now()) @db.Timestamptz(3)
+
+  @@index([allocatedByAdminId, allocatedAt])
+  @@index([source, allocatedAt])
+}
+model Refund {
+  id                    String                     @id @default(cuid())
+  paymentCaptureId      String
+  gatewayRefundId       String                     @unique
+  amountPaise           Int
+  currency              String                     @default("INR")
+  gatewayStatus         GatewayRefundStatus
+  reconciliationStatus  RefundReconciliationStatus @default(PENDING_REVIEW)
+  gatewayCreatedAt      DateTime?                  @db.Timestamptz(3)
+  processedAt           DateTime?                  @db.Timestamptz(3)
+  failureReason         String?                    @db.Text
+  gatewayPayload        Json?
+  reviewedAt            DateTime?                  @db.Timestamptz(3)
+  reviewedByAdminId     String?
+
+  paymentCapture        PaymentCapture             @relation(fields: [paymentCaptureId], references: [id], onDelete: Restrict)
+  reviewedByAdmin       AdminUser?                 @relation("RefundReviewedBy", fields: [reviewedByAdminId], references: [id], onDelete: SetNull)
+
+  createdAt             DateTime                   @default(now()) @db.Timestamptz(3)
+  updatedAt             DateTime                   @updatedAt @db.Timestamptz(3)
+
+  @@index([paymentCaptureId, gatewayCreatedAt])
+  @@index([gatewayStatus, reconciliationStatus])
+  @@index([reviewedByAdminId])
+}
