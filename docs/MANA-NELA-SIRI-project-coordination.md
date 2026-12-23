@@ -42,7 +42,8 @@ Own backend and integration work on a separate feature branch:
 
 - Brand: **MANA NELA SIRI**.
 - Product categories planned: sunflower, groundnut/peanut, kusuma/safflower, coconut and sesame oils.
-- Actual product images, bottle sizes and prices must come from the client; they are not yet approved as final catalogue data.
+- Initial launch bottle size: **1 litre for all five oil varieties**. Additional sizes may be added later.
+- Actual product photographs and prices must come from the client; physical bottle and packaging weights must be confirmed before shipping calculations are finalized.
 - Default dispatch post office: **Autonagar Post Office, Hyderabad, Telangana 500070**.
 - Confirmed post-office location is not a confirmed warehouse/pickup street address.
 - Doorstep pickup is not required by default.
@@ -116,6 +117,7 @@ Add new entries at the top. Include date, decision, owner and affected files/API
 
 | Date | Decision / update | Owner | References |
 |---|---|---|---|
+| 2026-12-23 | Initial launch confirmed: 1-litre bottles across all five oil varieties. | Team | Product catalogue / shipping |
 | 2026-12-23 | Initial shared coordination document created. | Team | `docs/project-coordination.md` |
 
 ## 8. How to use this document across ChatGPT tabs
