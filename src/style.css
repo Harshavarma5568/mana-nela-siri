@@ -1987,3 +1987,102 @@ button {
     transform: none;
   }
 }
+
+/* MNS CHECKOUT AND ADMIN RESPONSIVE POLISH */
+.mns-summary p {
+  display: block;
+  line-height: 1.6;
+  margin: 12px 0;
+}
+
+.mns-summary .primary-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+}
+
+.mns-form input,
+.mns-form select {
+  min-height: 46px;
+}
+
+.mns-form textarea {
+  min-height: 110px;
+  resize: vertical;
+}
+
+.mns-edit input {
+  min-width: 0;
+  flex: 1 1 110px;
+}
+
+@media (max-width: 700px) {
+  .mns-summary {
+    width: 100%;
+    padding: 18px;
+  }
+
+  .mns-admin-product {
+    gap: 12px;
+  }
+
+  .mns-edit {
+    width: 100%;
+  }
+
+  .mns-edit input {
+    width: 100%;
+  }
+}
+
+/* RESPONSIVE ORDER CONFIRMATION HEADING */
+.mns-success h1 {
+  font-size: clamp(1.8rem, 4vw, 2.8rem);
+  line-height: 1.2;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
+.mns-success h1 em {
+  display: inline;
+  overflow-wrap: anywhere;
+}
+
+.mns-success {
+  min-width: 0;
+}
+
+@media (max-width: 480px) {
+  .mns-success h1 {
+    font-size: clamp(1.65rem, 7vw, 2.1rem);
+  }
+}
+
+/* FINAL ORDER CONFIRMATION NAME RESPONSIVENESS */
+.mns-success h1 {
+  font-size: clamp(2rem, 4vw, 2.8rem);
+  line-height: 1.2;
+  max-width: 100%;
+}
+
+.mns-success h1 em {
+  display: block;
+  max-width: 100%;
+  margin-top: 4px;
+  font-size: clamp(1.35rem, 3.2vw, 2.2rem);
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
+@media (max-width: 480px) {
+  .mns-success h1 {
+    font-size: 2rem;
+  }
+
+  .mns-success h1 em {
+    font-size: clamp(1.4rem, 6vw, 1.9rem);
+  }
+}
