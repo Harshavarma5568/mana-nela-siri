@@ -5,22 +5,18 @@ import {
   Boxes, LogOut, CheckCircle2
 } from 'lucide-react'
 
-type Product = {
-  id: string
-  name: string
-  tag: string
-  subtitle: string
-  image: string
-  price: number
-  stock: number
-}
+import type { DemoCartItem, DemoProduct, Paise } from './commerce'
+import { formatINR, rupeesToPaise } from './currency'
+
+// Keep existing browser storage compatible with rupee-based demo data.
+type StoredProduct = Omit<DemoProduct, 'pricePaise'> & { price: number }
+type StoredOrder = Omit<Order, 'totalPaise'> & { total: number }
 
 const assetUrl = (path: string) => {
   const base = import.meta.env.BASE_URL
   const cleanPath = path.replace(/^\/+/, '')
   return path.startsWith(base) ? path : `${base}${cleanPath}`
 }
-type CartItem = { productId: string; quantity: number; pack: string }
 
 type Order = {
   id: string
@@ -28,8 +24,8 @@ type Order = {
   customer: string
   phone: string
   address: string
-  items: CartItem[]
-  total: number
+  items: DemoCartItem[]
+  totalPaise: Paise
   status: string
   payment: string
 }
@@ -53,7 +49,7 @@ const optimizedImage = (path: string) => {
     ? assetUrl(`/optimized/${files[filename]}`)
     : assetUrl(path)
 }
-const initialProducts: Product[] = [
+const initialProducts: StoredProduct[] = [
   { id: 'sunflower', name: 'Sunflower Oil', tag: 'SUNFLOWER OIL', subtitle: 'A golden addition to your kitchen.', image: assetUrl('/optimized/sunflower-oil.webp'), price: 220, stock: 30 },
   { id: 'peanut', name: 'Pure Peanut Oil', tag: 'GROUNDNUT OIL', subtitle: 'Groundnut oil from the goodness of the earth.', image: assetUrl('/optimized/pure-peanut-oil.webp'), price: 260, stock: 25 },
   { id: 'kusuma', name: 'Kusuma Oil', tag: 'SAFFLOWER OIL', subtitle: 'Discover our Kusuma oil offering.', image: assetUrl('/optimized/kusuma-oil.webp'), price: 280, stock: 20 },
@@ -72,9 +68,17 @@ type Screen = 'home' | 'products' | 'detail' | 'cart' | 'checkout' | 'success' |
 
 export default function App() {
   const [screen, setScreen] = useState<Screen>('home')
-  const [products, setProducts] = useState<Product[]>(() => read('mns-products', initialProducts).map(p => ({ ...p, image: optimizedImage(p.image) })))
-  const [cart, setCart] = useState<CartItem[]>(() => read('mns-cart', []))
-  const [orders, setOrders] = useState<Order[]>(() => read('mns-orders', []))
+  const [products, setProducts] = useState<DemoProduct[]>(() =>
+    read('mns-products', initialProducts).map(({ price, ...p }) => ({
+      ...p, image: optimizedImage(p.image), pricePaise: rupeesToPaise(price),
+    }))
+  )
+  const [cart, setCart] = useState<DemoCartItem[]>(() => read('mns-cart', []))
+  const [orders, setOrders] = useState<Order[]>(() =>
+    read<StoredOrder[]>('mns-orders', []).map(({ total, ...order }) => ({
+      ...order, totalPaise: rupeesToPaise(total),
+    }))
+  )
   const [active, setActive] = useState('sunflower')
   const [galleryIndex, setGalleryIndex] = useState(0)
   const [flyingBottle, setFlyingBottle] = useState<{
@@ -100,9 +104,15 @@ export default function App() {
   const [editPrice, setEditPrice] = useState('')
   const [editStock, setEditStock] = useState('')
 
-  useEffect(() => { localStorage.setItem('mns-products', JSON.stringify(products)) }, [products])
+  useEffect(() => {
+    const stored = products.map(({ pricePaise, ...rest }) => ({ ...rest, price: pricePaise / 100 }))
+    localStorage.setItem('mns-products', JSON.stringify(stored))
+  }, [products])
   useEffect(() => { localStorage.setItem('mns-cart', JSON.stringify(cart)) }, [cart])
-  useEffect(() => { localStorage.setItem('mns-orders', JSON.stringify(orders)) }, [orders])
+  useEffect(() => {
+    const stored = orders.map(({ totalPaise, ...rest }) => ({ ...rest, total: totalPaise / 100 }))
+    localStorage.setItem('mns-orders', JSON.stringify(stored))
+  }, [orders])
 
   const product = products.find(p => p.id === active) || products[0]
   const lastAddedProduct = lastAdded
@@ -124,9 +134,9 @@ export default function App() {
     return () => window.clearInterval(timer)
   }, [product?.id])
   const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0)
-  const cartTotal = cart.reduce((sum, item) => {
+  const cartTotalPaise = cart.reduce((sum, item) => {
     const p = products.find(x => x.id === item.productId)
-    return sum + (p ? p.price * item.quantity * (item.pack === '1 litre' ? 2 : 1) : 0)
+    return sum + (p ? p.pricePaise * item.quantity * (item.pack === '1 litre' ? 2 : 1) : 0)
   }, 0)
   const filtered = useMemo(() => products.filter(p => `${p.name} ${p.tag}`.toLowerCase().includes(search.toLowerCase())), [products, search])
 
@@ -250,7 +260,7 @@ export default function App() {
       phone: customer.phone,
       address: `${customer.address}, ${customer.city}, ${customer.pincode}`,
       items: cart,
-      total: cartTotal,
+      totalPaise: cartTotalPaise,
       status: 'Placed',
       payment: payment === 'Cash on delivery'
         ? 'COD (demo)'
@@ -272,7 +282,7 @@ export default function App() {
   const saveProduct = (id: string) => {
     const price = Number(editPrice), stock = Number(editStock)
     if (!Number.isFinite(price) || price < 1 || !Number.isInteger(stock) || stock < 0) return
-    setProducts(old => old.map(p => p.id === id ? { ...p, price, stock } : p))
+    setProducts(old => old.map(p => p.id === id ? { ...p, pricePaise: rupeesToPaise(price), stock } : p))
     setEditing(null)
   }
 
@@ -316,12 +326,12 @@ export default function App() {
             <div>
               <strong>{lastAddedProduct.name}</strong>
               <span>{lastAdded?.pack} · Quantity {lastAddedQuantity}</span>
-              <small>₹{lastAddedProduct.price * (lastAdded?.pack === '1 litre' ? 2 : 1)} demo price</small>
+              <small>{formatINR(lastAddedProduct.pricePaise * (lastAdded?.pack === '1 litre' ? 2 : 1))} demo price</small>
             </div>
           </div>
           <div className="mns-mini-cart-footer">
             <span>{cartCount} item(s) in your bag</span>
-            <strong>₹{cartTotal.toLocaleString('en-IN')}</strong>
+            <strong>{formatINR(cartTotalPaise)}</strong>
           </div>
           <div className="mns-mini-cart-actions">
             <button type="button" onClick={() => { setMiniCartOpen(false); go('cart') }}>
@@ -370,7 +380,7 @@ export default function App() {
               <span className="collection-card-info">
                 <span className="collection-card-tag">{p.tag}</span>
                 <strong>{p.name}</strong>
-                <b>₹{p.price} <small>/ 500 ml demo</small></b>
+                <b>{formatINR(p.pricePaise)} <small>/ 500 ml demo</small></b>
                 <span className="collection-card-link">
                   VIEW PRODUCT <ArrowRight size={14} />
                 </span>
@@ -402,8 +412,8 @@ export default function App() {
           </div>
         </div><div className="detail-copy">
           <span className="product-tag">{product.tag}</span><h1>{product.name}</h1><p>{product.subtitle}</p><div className="product-rule"/>
-          <div className="detail-fact"><span>500 ML</span><strong>₹{product.price} <small>(demo price)</small></strong></div>
-          <div className="detail-fact"><span>1 LITRE</span><strong>₹{product.price * 2} <small>(demo price)</small></strong></div>
+          <div className="detail-fact"><span>500 ML</span><strong>{formatINR(product.pricePaise)} <small>(demo price)</small></strong></div>
+          <div className="detail-fact"><span>1 LITRE</span><strong>{formatINR(product.pricePaise * 2)} <small>(demo price)</small></strong></div>
           <p className="detail-note">Demonstration prices and pack sizes only. Confirm actual prices and availability before launch.</p>
           <div className="mns-buy-row"><button className="primary-button" onClick={e => add(product.id, '500 ml', e.currentTarget)}>Add 500 ml <ShoppingBag size={16}/></button><button className="primary-button" onClick={e => add(product.id, '1 litre', e.currentTarget)}>Add 1 litre <Plus size={16}/></button></div>
           <div className="product-controls"><button onClick={() => setActive(products[(products.findIndex(p => p.id === active) + products.length - 1) % products.length].id)}><ArrowLeft size={18}/></button><span>{products.findIndex(p => p.id === active) + 1} — 05</span><button onClick={() => setActive(products[(products.findIndex(p => p.id === active) + 1) % products.length].id)}><ArrowRight size={18}/></button></div>
@@ -412,8 +422,8 @@ export default function App() {
 
       {screen === 'cart' && <section className="mns-page"><button className="back-to-collection" onClick={() => go('products')}><ArrowLeft size={16}/> CONTINUE SHOPPING</button><h1>Your <em>shopping bag.</em></h1>
         {!cart.length ? <div className="mns-empty"><ShoppingCart size={40}/><h2>Your bag is empty</h2><button className="primary-button" onClick={() => go('products')}>Explore oils</button></div> : <>
-          <div className="mns-cart-list">{cart.map(item => {const p = products.find(x => x.id === item.productId);if(!p)return null;const price=p.price*(item.pack==='1 litre'?2:1);return <div className="mns-cart-item" key={item.productId+item.pack}><img src={p.image} alt={p.name} loading="lazy" decoding="async"/><div><strong>{p.name}</strong><span>{item.pack} · ₹{price} demo</span><div className="mns-qty"><button onClick={() => changeQty(item.productId,item.pack,-1)}><Minus size={14}/></button><b>{item.quantity}</b><button onClick={() => changeQty(item.productId,item.pack,1)}><Plus size={14}/></button></div></div><strong>₹{price*item.quantity}</strong><button aria-label="Remove item" onClick={() => remove(item.productId,item.pack)}><Trash2 size={17}/></button></div>})}</div>
-          <div className="mns-summary"><span>Demo subtotal</span><strong>₹{cartTotal.toLocaleString('en-IN')}</strong><p>Delivery charges are not included in this demonstration.</p><button className="primary-button" onClick={() => go('checkout')}>Proceed to checkout <ArrowRight size={16}/></button></div>
+          <div className="mns-cart-list">{cart.map(item => {const p = products.find(x => x.id === item.productId);if(!p)return null;const pricePaise=p.pricePaise*(item.pack==='1 litre'?2:1);return <div className="mns-cart-item" key={item.productId+item.pack}><img src={p.image} alt={p.name} loading="lazy" decoding="async"/><div><strong>{p.name}</strong><span>{item.pack} · {formatINR(pricePaise)} demo</span><div className="mns-qty"><button onClick={() => changeQty(item.productId,item.pack,-1)}><Minus size={14}/></button><b>{item.quantity}</b><button onClick={() => changeQty(item.productId,item.pack,1)}><Plus size={14}/></button></div></div><strong>{formatINR(pricePaise*item.quantity)}</strong><button aria-label="Remove item" onClick={() => remove(item.productId,item.pack)}><Trash2 size={17}/></button></div>})}</div>
+          <div className="mns-summary"><span>Demo subtotal</span><strong>{formatINR(cartTotalPaise)}</strong><p>Delivery charges are not included in this demonstration.</p><button className="primary-button" onClick={() => go('checkout')}>Proceed to checkout <ArrowRight size={16}/></button></div>
         </>}
       </section>}
 
@@ -423,19 +433,19 @@ export default function App() {
         <label>Delivery address<textarea required value={customer.address} onChange={e => setCustomer({...customer,address:e.target.value})}/></label>
         <div className="mns-form-row"><label>City<input required value={customer.city} onChange={e => setCustomer({...customer,city:e.target.value})}/></label><label>PIN code<input required pattern="[0-9]{6}" maxLength={6} value={customer.pincode} onChange={e => setCustomer({...customer,pincode:e.target.value})}/></label></div>
         <label>Demo payment method<select value={payment} onChange={e => setPayment(e.target.value)}><option>Cash on delivery</option><option>Simulated online payment</option></select></label>
-        <div className="mns-summary"><span>Total (demo)</span><strong>₹{cartTotal.toLocaleString('en-IN')}</strong><p>No real payment will be collected.</p><button className="primary-button" type="submit">Place demo order <ArrowRight size={16}/></button></div>
+        <div className="mns-summary"><span>Total (demo)</span><strong>{formatINR(cartTotalPaise)}</strong><p>No real payment will be collected.</p><button className="primary-button" type="submit">Place demo order <ArrowRight size={16}/></button></div>
       </form></section>}
 
-      {screen === 'success' && lastOrder && <section className="mns-page mns-success"><CheckCircle2 size={54}/><p className="eyebrow">ORDER CONFIRMED · DEMO</p><h1>Thank you, <em>{lastOrder.customer.trim().split(/\s+/)[0]}.</em></h1><p>Your demonstration order has been created successfully.</p><div className="mns-order-ticket"><span>ORDER NUMBER</span><strong>{lastOrder.id}</strong><span>ORDER TOTAL</span><strong>₹{lastOrder.total.toLocaleString('en-IN')}</strong><span>PAYMENT</span><strong>{lastOrder.payment}</strong></div><button className="primary-button" onClick={() => go('orders')}>View my orders <ArrowRight size={16}/></button><button className="text-button" onClick={() => go('products')}>Continue shopping</button></section>}
+      {screen === 'success' && lastOrder && <section className="mns-page mns-success"><CheckCircle2 size={54}/><p className="eyebrow">ORDER CONFIRMED · DEMO</p><h1>Thank you, <em>{lastOrder.customer.trim().split(/\s+/)[0]}.</em></h1><p>Your demonstration order has been created successfully.</p><div className="mns-order-ticket"><span>ORDER NUMBER</span><strong>{lastOrder.id}</strong><span>ORDER TOTAL</span><strong>{formatINR(lastOrder.totalPaise)}</strong><span>PAYMENT</span><strong>{lastOrder.payment}</strong></div><button className="primary-button" onClick={() => go('orders')}>View my orders <ArrowRight size={16}/></button><button className="text-button" onClick={() => go('products')}>Continue shopping</button></section>}
 
-      {screen === 'orders' && <section className="mns-page"><h1>My <em>orders.</em></h1><p>Demo orders placed in this browser.</p>{orders.length ? orders.map(o => <article className="mns-order-card" key={o.id}><div><strong>{o.id}</strong><span>{o.date}</span><span>{o.customer} · {o.phone}</span><span>{o.items.length} line item(s)</span></div><div><strong>₹{o.total.toLocaleString('en-IN')}</strong><span className="mns-status">{o.status}</span></div></article>) : <div className="mns-empty"><Package size={38}/><h2>No orders yet</h2><button className="primary-button" onClick={() => go('products')}>Start shopping</button></div>}</section>}
+      {screen === 'orders' && <section className="mns-page"><h1>My <em>orders.</em></h1><p>Demo orders placed in this browser.</p>{orders.length ? orders.map(o => <article className="mns-order-card" key={o.id}><div><strong>{o.id}</strong><span>{o.date}</span><span>{o.customer} · {o.phone}</span><span>{o.items.length} line item(s)</span></div><div><strong>{formatINR(o.totalPaise)}</strong><span className="mns-status">{o.status}</span></div></article>) : <div className="mns-empty"><Package size={38}/><h2>No orders yet</h2><button className="primary-button" onClick={() => go('products')}>Start shopping</button></div>}</section>}
 
       {screen === 'admin' && <section className="mns-page mns-admin">
         {!adminLogged ? <div className="mns-login"><LayoutDashboard size={36}/><h1>Store <em>administration.</em></h1><p>Demonstration access only. Default password: <b>admin123</b></p><form onSubmit={e => {e.preventDefault();if(adminPassword==='admin123')setAdminLogged(true);else setNotice('Incorrect demo password')}}><label>Demo password<input type="password" value={adminPassword} onChange={e => setAdminPassword(e.target.value)} required/></label><button className="primary-button">Enter dashboard <ArrowRight size={16}/></button></form></div> : <>
           <div className="mns-admin-head"><div><span className="eyebrow">STORE CONTROL CENTRE</span><h1>Admin <em>dashboard.</em></h1></div><button className="text-button" onClick={() => {setAdminLogged(false);setAdminPassword('')}}><LogOut size={16}/> Sign out</button></div>
-          <div className="mns-stats"><div><ShoppingBag/><span>Orders</span><strong>{orders.length}</strong></div><div><Boxes/><span>Products</span><strong>{products.length}</strong></div><div><LayoutDashboard/><span>Demo sales</span><strong>₹{orders.reduce((s,o)=>s+o.total,0).toLocaleString('en-IN')}</strong></div></div>
-          <h2>Product & inventory</h2><div className="mns-admin-products">{products.map(p => <div className="mns-admin-product" key={p.id}><img src={p.image} alt={p.name} loading="lazy" decoding="async"/><div><strong>{p.name}</strong><span>₹{p.price} / 500 ml · Stock {p.stock}</span></div>{editing===p.id ? <div className="mns-edit"><input aria-label="Demo price" type="number" min="1" value={editPrice} onChange={e=>setEditPrice(e.target.value)}/><input aria-label="Stock quantity" type="number" min="0" value={editStock} onChange={e=>setEditStock(e.target.value)}/><button onClick={()=>saveProduct(p.id)}>Save</button><button onClick={()=>setEditing(null)}>Cancel</button></div> : <button className="text-button" onClick={()=>{setEditing(p.id);setEditPrice(String(p.price));setEditStock(String(p.stock))}}>Edit price / stock</button>}</div>)}</div>
-          <h2>Customer orders</h2>{orders.length ? orders.map(o=><article className="mns-order-card" key={o.id}><div><strong>{o.id} · {o.customer}</strong><span>{o.phone} · {o.address}</span><span>{o.items.map(i=>`${products.find(p=>p.id===i.productId)?.name || i.productId} (${i.pack}) × ${i.quantity}`).join(', ')}</span><span>{o.payment}</span></div><div><strong>₹{o.total}</strong><select value={o.status} onChange={e=>updateStatus(o.id,e.target.value)}><option>Placed</option><option>Confirmed</option><option>Packing</option><option>Dispatched</option><option>Delivered</option><option>Cancelled</option></select></div></article>) : <p>No demo orders have been placed yet.</p>}
+          <div className="mns-stats"><div><ShoppingBag/><span>Orders</span><strong>{orders.length}</strong></div><div><Boxes/><span>Products</span><strong>{products.length}</strong></div><div><LayoutDashboard/><span>Demo sales</span><strong>{formatINR(orders.reduce((s,o)=>s+o.totalPaise,0))}</strong></div></div>
+          <h2>Product & inventory</h2><div className="mns-admin-products">{products.map(p => <div className="mns-admin-product" key={p.id}><img src={p.image} alt={p.name} loading="lazy" decoding="async"/><div><strong>{p.name}</strong><span>{formatINR(p.pricePaise)} / 500 ml · Stock {p.stock}</span></div>{editing===p.id ? <div className="mns-edit"><input aria-label="Demo price" type="number" min="1" value={editPrice} onChange={e=>setEditPrice(e.target.value)}/><input aria-label="Stock quantity" type="number" min="0" value={editStock} onChange={e=>setEditStock(e.target.value)}/><button onClick={()=>saveProduct(p.id)}>Save</button><button onClick={()=>setEditing(null)}>Cancel</button></div> : <button className="text-button" onClick={()=>{setEditing(p.id);setEditPrice(String(p.pricePaise / 100));setEditStock(String(p.stock))}}>Edit price / stock</button>}</div>)}</div>
+          <h2>Customer orders</h2>{orders.length ? orders.map(o=><article className="mns-order-card" key={o.id}><div><strong>{o.id} · {o.customer}</strong><span>{o.phone} · {o.address}</span><span>{o.items.map(i=>`${products.find(p=>p.id===i.productId)?.name || i.productId} (${i.pack}) × ${i.quantity}`).join(', ')}</span><span>{o.payment}</span></div><div><strong>{formatINR(o.totalPaise)}</strong><select value={o.status} onChange={e=>updateStatus(o.id,e.target.value)}><option>Placed</option><option>Confirmed</option><option>Packing</option><option>Dispatched</option><option>Delivered</option><option>Cancelled</option></select></div></article>) : <p>No demo orders have been placed yet.</p>}
         </>}
       </section>}
 
