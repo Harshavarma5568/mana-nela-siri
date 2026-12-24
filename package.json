@@ -6,16 +6,28 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "lint": "eslint src vite.config.ts --max-warnings 0",
+    "format:check": "prettier --check \"src/**/*.{ts,tsx}\" \"!src/App.tsx\" \"!src/components/CinematicIntro.tsx\" vite.config.ts eslint.config.js package.json .prettierrc.json .github/workflows/frontend-ci.yml && prettier --debug-check src/App.tsx",
+    "test": "vitest run --dir src",
+    "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
+    "@babel/core": "7.29.21",
+    "@babel/eslint-parser": "7.29.20",
+    "@babel/plugin-syntax-typescript": "7.29.17",
+    "@eslint/js": "9.39.5",
     "@tailwindcss/vite": "^4.3.5",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "eslint": "9.39.5",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "prettier": "3.10.3",
     "tailwindcss": "^4.3.5",
     "typescript": "~7.1.2",
-    "vite": "^8.4.5"
+    "vite": "^8.4.5",
+    "vitest": "5.1.2"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.9",
