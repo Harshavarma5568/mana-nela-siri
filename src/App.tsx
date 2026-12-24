@@ -5,6 +5,7 @@ import {
   Boxes, LogOut, CheckCircle2
 } from 'lucide-react'
 
+import { Home, ProductGrid, ProductImage } from './Storefront'
 import { bagSummary, canSupply, changeQuantity, resolveVariant, validSetting } from './cart'
 import { demoProducts as products, productById } from './demoCatalogue'
 import type { CartItem } from './commerce'
@@ -185,8 +186,7 @@ export default function App() {
     setLastAdded(item)
     setMiniCartOpen(true)
 
-    setNotice('Added to your shopping bag')
-    window.setTimeout(() => setNotice(''), 2200)
+    setNotice('')
   }
 
   const placeOrder = (e: React.FormEvent) => {
@@ -246,16 +246,26 @@ export default function App() {
     if (save({ inventory: { ...inventory, [id]: { pricePaise, stock } } })) setEditing(null)
   }
 
+  const openProduct = (id: string) => {
+    setActive(id)
+    setSelection('')
+    go('detail')
+  }
+  const shop = () => {
+    setSearch('')
+    go('products')
+  }
+  const admin = screen === 'admin'
   const header = (
     <header className="topbar">
       <button className="brand" onClick={() => go('home')}>
         <img className="brand-logo" src={assetUrl("/optimized/logo.webp")} alt="Mana Nela Siri" loading="eager" decoding="async" fetchPriority="high" />
         <span className="brand-copy"><strong>MANA NELA SIRI</strong><small>మన నేల సిరి · THE RICHNESS OF OUR SOIL</small></span>
       </button>
-      <nav className="desktop-nav">
-        <button onClick={() => go('home')}>Our story</button>
-        <button onClick={() => go('products')}>Explore oils</button>
-        <button onClick={() => go('orders')}>My orders</button>
+      <nav className="desktop-nav" aria-label="Main">
+        <button aria-current={screen === 'home' ? 'page' : undefined} onClick={() => go('home')}>Home</button>
+        <button aria-current={screen === 'products' || screen === 'detail' ? 'page' : undefined} onClick={shop}>Shop oils</button>
+        <button aria-current={screen === 'orders' ? 'page' : undefined} onClick={() => go('orders')}>My orders</button>
       </nav>
       <div className="header-actions">
         <button className={`icon-action ${cartPulse ? 'cart-arrival' : ''}`} aria-label="Shopping cart" onClick={() => go('cart')}><ShoppingBag size={19}/><span>{cartCount}</span></button>
@@ -264,9 +274,17 @@ export default function App() {
     </header>
   )
 
-  const footer = <footer className="bottom-bar"><span>© MANA NELA SIRI</span><span>THE RICHNESS OF OUR SOIL</span><button onClick={() => go('products')}>EXPLORE COLLECTION <ArrowRight size={14}/></button></footer>
+  const footer = !admin ? (
+    <footer className="bottom-bar">
+      <span>&copy; MANA NELA SIRI</span>
+      <button onClick={shop}>Shop oils</button>
+      <button onClick={() => go('orders')}>My orders</button>
+      <button onClick={() => go('admin')}>Admin</button>
+    </footer>
+  ) : <footer className="bottom-bar"><span>© MANA NELA SIRI</span><span>THE RICHNESS OF OUR SOIL</span><button onClick={() => go('products')}>EXPLORE COLLECTION <ArrowRight size={14}/></button></footer>
 
   return (
+    <div className={admin ? "admin-theme" : "store-theme"}>
     <main className="app-shell" ref={shell} onKeyDown={event => {
       if (miniCartOpen && event.key === 'Escape') closeMiniCart()
     }}>
@@ -279,7 +297,7 @@ export default function App() {
         {warnings.map((warning, index) => <p key={index}>{warning}</p>)}
         <button className="text-button" onClick={() => save({ warnings: [] })}>Dismiss</button>
       </aside>}
-      {notice && <div className="mns-toast">{notice}</div>}
+      {notice && <div className="mns-toast" role="status">{notice}</div>}
 
       {miniCartOpen && lastAddedProduct && lastVariant && !!lastAddedQuantity && (
         <aside className="mns-mini-cart" role="status" aria-live="polite">
@@ -300,9 +318,10 @@ export default function App() {
             </div>
           </div>
           <div className="mns-mini-cart-footer">
-            <span>{cartCount} item(s) in your bag</span>
+            <span>Demo subtotal ({cartCount})</span>
             <strong>{formatINR(subtotalPaise)}</strong>
           </div>
+          <p>{shippingNote}</p>
           <div className="mns-mini-cart-actions">
             <button type="button" onClick={() => go('cart')}>
               VIEW BAG
@@ -314,58 +333,26 @@ export default function App() {
         </aside>
       )}
 
-      {screen === 'home' && <>
-        <section className="hero">
-          <div className="hero-copy">
-            <div className="eyebrow"><span/> FROM OUR LAND, WITH LOVE</div>
-            <p className="hero-kicker">A LEGACY ROOTED IN THE EARTH</p>
-            <h1>Pure roots.<br/><em>Pure goodness.</em></h1>
-            <p className="hero-description">Celebrating the richness of our soil through traditional oils, thoughtful craftsmanship and the goodness of nature.</p>
-            <div className="hero-buttons"><button className="primary-button" onClick={() => go('products')}>Discover our oils <ArrowRight size={17}/></button><button className="text-button" onClick={() => go('products')}>Explore the collection</button></div>
-            <div className="hero-footnote">🌿 INSPIRED BY THE LAND. MADE WITH TRADITION.</div>
-          </div>
-          <div className="hero-art basava-hero"><div className="art-glow"/><div className="basava-artwork-wrap"><img className="basava-artwork" src={assetUrl("/optimized/basava-hero.webp")} alt="Basava, the traditional bull of Mana Nela Siri" loading="eager" decoding="async" fetchPriority="high"/></div></div>
-          <div className="hero-side-label">NATURE · HERITAGE · PURITY</div>
-        </section>
-        <section className="mns-home-strip"><div><span>OUR COLLECTION</span><h2>From nature, for your home.</h2></div><button className="primary-button" onClick={() => go('products')}>Shop all oils <ArrowRight size={16}/></button></section>
-        <section className="mns-mini-grid">{products.slice(0, 3).map(p => <button className="mns-mini-card" key={p.id} onClick={() => {setActive(p.id);go('detail')}}><img src={p.image} alt={p.name} loading="lazy" decoding="async"/><strong>{p.name}</strong><span>Explore product →</span></button>)}</section>
-      </>}
+      {screen === 'home' && <Home shop={shop} inventory={inventory} onOpen={openProduct}/>}
 
       {screen === 'products' && <section className="collection-screen">
-        <div className="showroom-heading"><div><div className="eyebrow"><span/> THE MANA NELA SIRI COLLECTION</div><h1>Discover the <em>goodness.</em></h1><p>Explore our traditional oil collection.</p></div><span className="collection-count">05 PRODUCTS</span></div>
-        <label className="mns-search"><Search size={18}/><input aria-label="Search oils" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search oils..."/></label>
-        <div className="product-grid">
-          {filtered.map((p) => (
-            <button
-              className="collection-card"
-              key={p.id}
-              onClick={() => {
-                setActive(p.id)
-                go('detail')
-              }}
-            >
-              <span className="collection-image-wrap">
-                <img src={p.image} alt={p.name} loading="lazy" decoding="async" />
-              </span>
-              <span className="collection-card-info">
-                <span className="collection-card-tag">{p.tag}</span>
-                <strong>{p.name}</strong>
-                <b>{formatINR(inventory[p.variants[0].id].pricePaise)} <small>/ {p.variants[0].packLabel} demo</small></b>
-                <span className="collection-card-link">
-                  VIEW PRODUCT <ArrowRight size={14} />
-                </span>
-              </span>
-            </button>
-          ))}
+        <div className="showroom-heading">
+          <div className="eyebrow"><span/> Mana Nela Siri</div>
+          <h1>Our oils</h1>
+          <p>Demo prices shown for 1L. Select an oil to see all pack sizes.</p>
         </div>
-        {!filtered.length && <p>No matching products found.</p>}
+        <label className="mns-search"><Search size={18}/><input aria-label="Search oils" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search oils..."/></label>
+        <ProductGrid items={filtered} inventory={inventory} onOpen={openProduct}/>
+        {!filtered.length && <div className="mns-empty" role="status">
+          <h2>No matching oils</h2><button className="text-button" onClick={() => setSearch('')}>Clear search</button>
+        </div>}
       </section>}
 
       {screen === 'detail' && product && <section className="product-detail-screen">
         <button className="back-to-collection" onClick={() => go('products')}><ArrowLeft size={16}/> BACK TO COLLECTION</button>
         <div className="detail-layout"><div className="detail-image-panel">
           <div className="gallery-image-stage" key={`${product.id}-${galleryIndex}`}>
-            <img
+            <ProductImage
               src={galleryIndex === 0 ? product.image : assetUrl(`/nutrients/${product.legacyId}-nutrients.svg`)}
               alt={galleryIndex === 0 ? product.name : `${product.name} nutrient information`}
             />
@@ -381,14 +368,14 @@ export default function App() {
             <button type="button" aria-label="Next product image" onClick={() => setGalleryIndex(current => current === 0 ? 1 : 0)}><ArrowRight size={17}/></button>
           </div>
         </div><div className="detail-copy">
-          <span className="product-tag">{product.tag}</span><h1>{product.name}</h1><p>{product.subtitle}</p><div className="product-rule"/>
+          <span className="eyebrow"><span/> Oil collection</span><h1>{product.name}</h1><p>{product.subtitle}</p><div className="product-rule"/>
           <div className="detail-fact">
             <label>Pack size <select value={selected.id} onChange={e => setSelection(e.target.value)}>
               {product.variants.map(v => <option key={v.id} value={v.id}>{v.packLabel}</option>)}
             </select></label>
             <strong aria-live="polite">{formatINR(inventory[selected.id].pricePaise)} <small>(demo price)</small></strong>
           </div>
-          <p className="detail-note">Synthetic demo stock only. Actual availability is unconfirmed.</p>
+          <p className="detail-note">Demo stock only. Actual availability unconfirmed.</p>
           <div className="mns-buy-row">
             <button ref={addButton} className="primary-button" disabled={store.blocked || unavailable} onClick={e => add(e.currentTarget)}>
               {unavailable ? 'Unavailable' : 'Add ' + selected.packLabel} <ShoppingBag size={16}/>
@@ -460,7 +447,7 @@ export default function App() {
         </>}
       </section>}
 
-      {screen !== 'home' && footer}
+      {footer}
       {flyingBottle && <img
         key={flyingBottle.key}
         className="flying-oil-bottle"
@@ -476,6 +463,7 @@ export default function App() {
       />}
       <div className="mns-demo-note">DEMONSTRATION STORE · SAMPLE PRICES &amp; SYNTHETIC STOCK · NO REAL PAYMENTS</div>
     </main>
+    </div>
   )
 }
 

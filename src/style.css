@@ -18,6 +18,16 @@ html, body, #root { margin: 0; min-height: 100%; width: 100%; }
 body { min-width: 320px; min-height: 100vh; background: var(--forest); }
 button { font: inherit; cursor: pointer; }
 
+:root {
+  --mns-emerald: #103b2e;
+  --mns-emerald-deep: #09271f;
+  --mns-gold: #c6a45b;
+  --mns-ivory: #f6f1e7;
+  --mns-ink: #20251f;
+}
+
+/* Keep the existing dashboard theme independent of the storefront. */
+.admin-theme {
 .app-shell :is(button, input, select, textarea):focus-visible {
   outline: 3px solid #fff;
   outline-offset: 2px;
@@ -143,8 +153,6 @@ h1 em { color: var(--gold); font-weight: 400; }
 
 .bottom-bar { min-height: 62px; border-top: 1px solid rgba(240,233,217,.12); padding: 0 6.5%; display: flex; align-items: center; justify-content: space-between; color: #81968a; font-size: 8px; letter-spacing: 1.4px; }
 .bottom-bar button { display: flex; align-items: center; gap: 10px; border: 0; background: none; color: var(--gold); font-size: 8px; letter-spacing: 1.2px; }
-@keyframes float { 0%,100% { transform: translateY(0) rotate(-2deg); } 50% { transform: translateY(-12px) rotate(2deg); } }
-@keyframes reveal { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
 
 @media (max-width: 760px) {
   .topbar { height: 72px; padding: 0 20px; }
@@ -234,20 +242,6 @@ h1 em { color: var(--gold); font-weight: 400; }
   color: #9eafa3;
   font-size: 8px;
   letter-spacing: 3px;
-}
-
-@keyframes logoReveal {
-  from { opacity: 0; transform: scale(.82); }
-  to { opacity: 1; transform: scale(1); }
-}
-
-@keyframes introExit {
-  to { opacity: 0; visibility: hidden; pointer-events: none; }
-}
-
-@keyframes brandFloat {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-9px); }
 }
 
 @media (max-width: 760px) {
@@ -606,15 +600,6 @@ h1 em { color: var(--gold); font-weight: 400; }
   box-shadow: 0 22px 65px rgba(0,0,0,.22);
 }
 
-@keyframes basavaPresence {
-  0%, 100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-8px);
-  }
-}
-
 @media (max-width: 760px) {
   .basava-hero {
     width: 100%;
@@ -679,26 +664,6 @@ h1 em { color: var(--gold); font-weight: 400; }
   animation: basavaGoldenDust 22s linear infinite;
 }
 
-@keyframes basavaAtmosphere {
-  from {
-    opacity: 0.65;
-    transform: scale(0.96);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1.04);
-  }
-}
-
-@keyframes basavaGoldenDust {
-  from {
-    background-position: 12px 20px, 70px 90px, 130px 35px;
-  }
-  to {
-    background-position: 12px -120px, 70px -90px, 130px -165px;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .basava-hero::before,
   .basava-hero::after {
@@ -711,14 +676,6 @@ h1 em { color: var(--gold); font-weight: 400; }
    MANA NELA SIRI — ECOMMERCE DEMO
    Emerald Obsidian · Antique Gold · Ivory
 ========================================== */
-
-:root {
-  --mns-emerald: #103b2e;
-  --mns-emerald-deep: #09271f;
-  --mns-gold: #c6a45b;
-  --mns-ivory: #f6f1e7;
-  --mns-ink: #20251f;
-}
 
 button, input, select, textarea {
   font: inherit;
@@ -1699,16 +1656,6 @@ button {
   animation: galleryTimer 6s linear forwards;
 }
 
-@keyframes galleryTimer {
-  from { transform: scaleX(0); }
-  to { transform: scaleX(1); }
-}
-
-@keyframes galleryReveal {
-  from { opacity: .35; transform: translateY(5px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
 @media (max-width: 760px) {
   .gallery-image-stage {
     min-height: 280px;
@@ -1791,79 +1738,6 @@ button {
   }
 }
 /* MNS FLYING BOTTLE CART ANIMATION */
-.flying-oil-bottle {
-  position: fixed;
-  z-index: 99999;
-  width: 48px;
-  height: 72px;
-  object-fit: contain;
-  pointer-events: none;
-  transform: translate(-50%, -50%) scale(1);
-  animation: mnsBottleFlight 850ms cubic-bezier(.22,.75,.25,1) forwards;
-  filter: drop-shadow(0 5px 8px rgba(0,0,0,.28));
-}
-
-@keyframes mnsBottleFlight {
-  0% {
-    transform: translate(-50%, -50%) translate(0, 0) scale(1) rotate(0deg);
-    opacity: 1;
-  }
-
-  55% {
-    transform: translate(-50%, -50%)
-      translate(calc(var(--bottle-x) * .55), calc(var(--bottle-y) * .55 - 22px))
-      scale(.72) rotate(-5deg);
-    opacity: 1;
-  }
-
-  100% {
-    transform: translate(-50%, -50%)
-      translate(var(--bottle-x), var(--bottle-y))
-      scale(.12) rotate(0deg);
-    opacity: 0;
-  }
-}
-
-.icon-action.cart-arrival {
-  animation: mnsCartArrival 550ms ease;
-}
-
-@keyframes mnsCartArrival {
-  0%, 100% { transform: scale(1); }
-  35% { transform: scale(1.16); }
-  65% { transform: scale(.94); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .flying-oil-bottle,
-  .icon-action.cart-arrival {
-    animation: none !important;
-  }
-}
-/* ==========================================
-   MNS — SMOOTH PREMIUM CART EXPERIENCE
-========================================== */
-
-/* Gentle cart arrival — no shake or bounce */
-.icon-action.cart-arrival {
-  animation: mnsCartSoftArrival 520ms cubic-bezier(.2,.7,.25,1);
-}
-
-@keyframes mnsCartSoftArrival {
-  0% {
-    transform: scale(1);
-    color: var(--ivory);
-  }
-  45% {
-    transform: scale(1.07);
-    color: #d9bd7c;
-  }
-  100% {
-    transform: scale(1);
-    color: var(--ivory);
-  }
-}
-
 /* Floating mini-cart */
 .mns-mini-cart {
   position: fixed;
@@ -1878,17 +1752,6 @@ button {
   border-radius: 13px;
   box-shadow: 0 18px 55px rgba(0,0,0,.24);
   animation: mnsMiniCartEnter 460ms cubic-bezier(.2,.75,.25,1) both;
-}
-
-@keyframes mnsMiniCartEnter {
-  from {
-    opacity: 0;
-    transform: translate3d(0,-10px,0);
-  }
-  to {
-    opacity: 1;
-    transform: translate3d(0,0,0);
-  }
 }
 
 .mns-mini-cart-heading {
@@ -2126,5 +1989,147 @@ button {
 
   .mns-success h1 em {
     font-size: clamp(1.4rem, 6vw, 1.9rem);
+  }
+}
+}
+
+@keyframes float { 0%,100% { transform: translateY(0) rotate(-2deg); } 50% { transform: translateY(-12px) rotate(2deg); } }
+
+@keyframes reveal { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
+
+@keyframes logoReveal {
+  from { opacity: 0; transform: scale(.82); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes introExit {
+  to { opacity: 0; visibility: hidden; pointer-events: none; }
+}
+
+@keyframes brandFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-9px); }
+}
+
+@keyframes basavaPresence {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
+}
+
+@keyframes basavaAtmosphere {
+  from {
+    opacity: 0.65;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+}
+
+@keyframes basavaGoldenDust {
+  from {
+    background-position: 12px 20px, 70px 90px, 130px 35px;
+  }
+  to {
+    background-position: 12px -120px, 70px -90px, 130px -165px;
+  }
+}
+
+@keyframes galleryTimer {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+@keyframes galleryReveal {
+  from { opacity: .35; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes mnsMiniCartEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(0,-10px,0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0,0,0);
+  }
+}
+
+.flying-oil-bottle {
+  position: fixed;
+  z-index: 99999;
+  width: 48px;
+  height: 72px;
+  object-fit: contain;
+  pointer-events: none;
+  transform: translate(-50%, -50%) scale(1);
+  animation: mnsBottleFlight 850ms cubic-bezier(.22,.75,.25,1) forwards;
+  filter: drop-shadow(0 5px 8px rgba(0,0,0,.28));
+}
+
+@keyframes mnsBottleFlight {
+  0% {
+    transform: translate(-50%, -50%) translate(0, 0) scale(1) rotate(0deg);
+    opacity: 1;
+  }
+
+  55% {
+    transform: translate(-50%, -50%)
+      translate(calc(var(--bottle-x) * .55), calc(var(--bottle-y) * .55 - 22px))
+      scale(.72) rotate(-5deg);
+    opacity: 1;
+  }
+
+  100% {
+    transform: translate(-50%, -50%)
+      translate(var(--bottle-x), var(--bottle-y))
+      scale(.12) rotate(0deg);
+    opacity: 0;
+  }
+}
+
+.icon-action.cart-arrival {
+  animation: mnsCartArrival 550ms ease;
+}
+
+@keyframes mnsCartArrival {
+  0%, 100% { transform: scale(1); }
+  35% { transform: scale(1.16); }
+  65% { transform: scale(.94); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flying-oil-bottle,
+  .icon-action.cart-arrival {
+    animation: none !important;
+  }
+}
+/* ==========================================
+   MNS — SMOOTH PREMIUM CART EXPERIENCE
+========================================== */
+
+/* Gentle cart arrival — no shake or bounce */
+.icon-action.cart-arrival {
+  animation: mnsCartSoftArrival 520ms cubic-bezier(.2,.7,.25,1);
+}
+
+@keyframes mnsCartSoftArrival {
+  0% {
+    transform: scale(1);
+    color: var(--ivory);
+  }
+  45% {
+    transform: scale(1.07);
+    color: #d9bd7c;
+  }
+  100% {
+    transform: scale(1);
+    color: var(--ivory);
   }
 }
