@@ -30,16 +30,3 @@ export type CartItem = {
   variantId: ProductVariant['id']
   quantity: number
 }
-
-// The local demo identifies packs by label and has no API variant IDs.
-export type DemoCartItem = Omit<CartItem, 'variantId'> & { pack: string }
-
-export type DemoProduct = {
-  id: string
-  name: string
-  tag: string
-  subtitle: string
-  image: string
-  pricePaise: Paise
-  stock: number
-}

@@ -77,3 +77,54 @@ const products = oils.map<CatalogueProduct>(
 )
 
 export const demoCatalogue = createCatalogue('demo', products)
+
+// Demo presentation and legacy storage IDs also identify the existing nutrient artwork.
+const details = [
+  [
+    'sunflower',
+    'sunflower-oil',
+    'SUNFLOWER OIL',
+    'A golden addition to your kitchen.',
+  ],
+  [
+    'peanut',
+    'groundnut-oil',
+    'GROUNDNUT OIL',
+    'Groundnut oil from the goodness of the earth.',
+  ],
+  [
+    'kusuma',
+    'kusuma-oil',
+    'SAFFLOWER OIL',
+    'Discover our Kusuma oil offering.',
+  ],
+  [
+    'coconut',
+    'coconut-oil',
+    'COCONUT OIL',
+    'A familiar favourite from nature.',
+  ],
+  [
+    'sesame',
+    'sesame-oil',
+    'GINGELLY OIL',
+    'A traditional oil for everyday kitchens.',
+  ],
+] as const
+
+export const demoProducts = demoCatalogue.products.map(product => {
+  const detail = details.find(([, slug]) => slug === product.slug)
+  if (!detail) throw new Error('Missing demo presentation')
+  const [legacyId, , tag, subtitle] = detail
+  return {
+    ...product,
+    legacyId,
+    tag,
+    subtitle,
+    image: product.images[0].imageUrl,
+  }
+})
+
+export function productById(id: string) {
+  return demoProducts.find(p => p.id === id || p.legacyId === id)
+}
