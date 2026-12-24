@@ -179,7 +179,7 @@ Phase 2.2 tooling is present. See [frontend validation](frontend-validation.md) 
 
 | Area | Owner | Current state and next verification |
 |---|---|---|
-| Brand and intro | Manikanta | Presentation exists. Both cinematic files are local and untracked. Verify mobile performance, reduced motion and accessibility. |
+| Brand and intro | Manikanta | Customer theme and product discovery updated. Chrome viewport and reduced-motion checks passed. Cinematic files remain local, untracked and separate. |
 | Catalogue and cart | Manikanta | Variant selection, independent demo prices and [versioned migration](catalogue-contract.md) implemented. Verify real inventory against the API. |
 | Checkout and shipping | Both | Local online simulation only. Shipping payable, quote pending. Verify both quotes, weight boundaries, PIN restrictions and reservation expiry. |
 | Payments and orders | Both | Simulated payment and local order history. Test verification, duplicates, late events and reconciliation in Test Mode. |
@@ -192,6 +192,7 @@ Add new entries at the top. Include date, decision, owner and affected files/API
 
 | Date | Decision / update | Owner | References |
 |---|---|---|---|
+| 2026-12-24 | Phase 2.6 introduced a mobile-first storefront theme and shared product cards. Admin retains its existing theme. | Manikanta | [Storefront checks](frontend-validation.md) |
 | 2026-12-24 | Phase 2.5 verified demo interactions in Chrome and fixed control names, focus, target sizes, contrast, reduced motion and favicon loading. | Manikanta | [Browser checks](frontend-validation.md) |
 | 2026-12-24 | Phase 2.4 integrated demo variants and versioned browser storage. Legacy keys retained. | Manikanta | [Migration notes](catalogue-contract.md) |
 | 2026-12-24 | Phase 2.3 recorded five oils, fifteen demo variants and API gaps. Legacy browser flows remain unchanged. | Manikanta | [Catalogue contract](catalogue-contract.md) |

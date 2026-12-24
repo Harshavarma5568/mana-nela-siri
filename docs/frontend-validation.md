@@ -32,3 +32,11 @@ Use an isolated Chrome profile and a loopback Vite server. Never seed an existin
 - Check Tab and Enter navigation, heading focus, visible focus rings and Escape dismissal of the nonmodal mini-cart. Verify reduced motion stops automatic gallery changes and normal motion restores them. Compare computed search placeholder and product tag colors against their card surfaces.
 
 The final Chrome runs showed no console errors, missing assets or horizontal overflow in these checks. This was a targeted desktop Chrome viewport and keyboard review. Physical touch devices, screen readers and other browser engines remain unverified.
+
+## Phase 2.6 storefront review
+
+The customer theme in `src/storefront.css` defines the palette, type, spacing, borders, elevation and motion. The dashboard retains the existing theme in `src/style.css`. Home and search share ProductGrid in `src/Storefront.tsx`. The decorative fields illustration uses the original demo bottle images as a separate foreground layer. Catalogue and cart calculations remain in the existing modules.
+
+Repeated the Phase 2.5 Chrome checks at 360, 390, 768, 1024 and 1440 CSS pixels. Also checked the heritage link, empty search recovery, mobile bag panel and admin access from the footer. No document overflow or console errors were observed in the final run. Sampled contrast ratios were 5.96 to 1 for the primary button and 5.55 to 1 for rust text on the paper background. These checks do not establish full accessibility compliance.
+
+Local screenshots are under dist/phase26/before and dist/phase26/after. They are ignored build-directory artifacts and can be replaced by a default build. Compare home, shop and detail PNGs at 390, 768 and 1440 pixels. Use a separate build output directory to keep local captures intact.
