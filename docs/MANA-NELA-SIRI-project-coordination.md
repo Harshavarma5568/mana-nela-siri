@@ -192,6 +192,7 @@ Add new entries at the top. Include date, decision, owner and affected files/API
 
 | Date | Decision / update | Owner | References |
 |---|---|---|---|
+| 2026-12-24 | Phase 2.5 verified demo interactions in Chrome and fixed control names, focus, target sizes, contrast, reduced motion and favicon loading. | Manikanta | [Browser checks](frontend-validation.md) |
 | 2026-12-24 | Phase 2.4 integrated demo variants and versioned browser storage. Legacy keys retained. | Manikanta | [Migration notes](catalogue-contract.md) |
 | 2026-12-24 | Phase 2.3 recorded five oils, fifteen demo variants and API gaps. Legacy browser flows remain unchanged. | Manikanta | [Catalogue contract](catalogue-contract.md) |
 | 2026-12-24 | Master specification supersedes earlier commercial terms. Every order requires shipping charges and online prepayment. Recorded integration gaps and Phase 2.2 checks. | Team | Sections 3, 4 and 6 |

@@ -19,3 +19,16 @@ It needs only repository read access and no database, backend secrets or deploym
 - Babel parses TypeScript for ESLint because the available typescript-eslint parser excludes TypeScript 7. The compiler checks unresolved and unused names. ESLint 9 is deprecated. Upgrade ESLint and the Babel parser together once the Node baseline supports Babel 8 (22.18+ on Node 22).
 - App.tsx has pre-existing formatting differences. Prettier checks syntax-tree stability there without enforcing a full reformat. The untracked cinematic component is outside the style check. Revisit both when approving dedicated formatting work.
 - Tests cover INR formatting, invalid display values, stored rupee conversions and demo cart arithmetic. They do not exercise browser storage APIs, React rendering, accessibility, live inventory, shipping, payments or backend contracts. No coverage percentage is asserted.
+
+## Phase 2.5 browser regression
+
+Use an isolated Chrome profile and a loopback Vite server. Never seed an existing user profile. The following checks ran locally against the demo on 2026-12-24. They are separate from Vitest and CI.
+
+- At 360, 390, 768, 1024 and 1440 CSS pixels, check home, collection, detail, cart, checkout, empty bag and admin for document overflow, clipped controls, missing labels and targets under 24 pixels. Monitor console errors, failed requests and images.
+- Open all five oils and compare every pack price with the coordination table. Check both gallery images, search and previous/next navigation.
+- Add 1L and 2L Sesame Oil. Expect INR 1,260, then INR 1,680 after increasing 1L, then INR 1,260 after decreasing and reloading. Confirm shipping is payable and pending. Remove 1L and expect INR 840. Remove 2L and check the empty bag.
+- In a separate fresh profile, seed mns-cart with two 1 litre peanut units, a 500 ml sesame line and a malformed entry. Expect INR 700, two warnings and all original entries retained. Use fictional delivery data for a local simulated order only.
+- Change the 2L Sunflower demo price to INR 631.25 and synthetic stock to one. Reload, verify the price and check that a second addition is blocked.
+- Check Tab and Enter navigation, heading focus, visible focus rings and Escape dismissal of the nonmodal mini-cart. Verify reduced motion stops automatic gallery changes and normal motion restores them. Compare computed search placeholder and product tag colors against their card surfaces.
+
+The final Chrome runs showed no console errors, missing assets or horizontal overflow in these checks. This was a targeted desktop Chrome viewport and keyboard review. Physical touch devices, screen readers and other browser engines remain unverified.

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   ArrowLeft, ArrowRight, ShoppingBag, Search, Plus, Minus,
   Trash2, Package, LayoutDashboard, ShoppingCart,
@@ -33,6 +33,8 @@ function openDemo() {
 type Screen = 'home' | 'products' | 'detail' | 'cart' | 'checkout' | 'success' | 'orders' | 'admin'
 
 export default function App() {
+  const shell = useRef<HTMLElement>(null)
+  const addButton = useRef<HTMLButtonElement>(null)
   const [screen, setScreen] = useState<Screen>('home')
   const [store, setStore] = useState(openDemo)
   const { cart, orders, inventory, warnings } = store.data
@@ -88,17 +90,59 @@ export default function App() {
   }, [product?.id])
 
   useEffect(() => {
-    const timer = window.setInterval(() => {
-      setGalleryIndex(current => current === 0 ? 1 : 0)
-    }, 6000)
+    if (screen !== 'detail') return
+    const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
+    let timer: number | undefined
+    const syncTimer = () => {
+      window.clearInterval(timer)
+      if (motion.matches) return
+      timer = window.setInterval(() => {
+        setGalleryIndex(current => current === 0 ? 1 : 0)
+      }, 6000)
+    }
+    syncTimer()
+    motion.addEventListener('change', syncTimer)
+    return () => {
+      window.clearInterval(timer)
+      motion.removeEventListener('change', syncTimer)
+    }
+  }, [product.id, screen])
 
-    return () => window.clearInterval(timer)
-  }, [product?.id])
+  // Screen changes replace the focused control without a browser navigation.
+  const previousView = useRef({ screen, adminLogged })
+  useEffect(() => {
+    const previous = previousView.current
+    if (previous.screen === screen && previous.adminLogged === adminLogged) return
+    previousView.current = { screen, adminLogged }
+    const heading = shell.current?.querySelector('h1')
+    if (heading) {
+      heading.tabIndex = -1
+      heading.focus({ preventScroll: true })
+    }
+  }, [screen, adminLogged])
+
+  useEffect(() => {
+    if (!miniCartOpen) return
+    const timer = window.setTimeout(() => {
+      if (!shell.current?.querySelector('.mns-mini-cart:focus-within')) setMiniCartOpen(false)
+    }, 4500)
+    return () => window.clearTimeout(timer)
+  }, [miniCartOpen, lastAdded])
+
+  const closeMiniCart = () => {
+    setMiniCartOpen(false)
+    addButton.current?.focus({ preventScroll: true })
+  }
   const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0)
   const { subtotalPaise, ready } = bagSummary(cart, inventory)
   const filtered = products.filter(p => `${p.name} ${p.tag}`.toLowerCase().includes(search.toLowerCase()))
 
-  const go = (next: Screen) => { setScreen(next); window.scrollTo({ top: 0, behavior: 'smooth' }) }
+  const go = (next: Screen) => {
+    setMiniCartOpen(false)
+    setScreen(next)
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    window.scrollTo({ top: 0, behavior: reduced ? 'instant' : 'smooth' })
+  }
   const updateLine = (item: CartItem, quantity: number) => {
     const next = changeQuantity(cart, { ...item, quantity }, inventory)
     if (!next) {
@@ -140,7 +184,6 @@ export default function App() {
     }
     setLastAdded(item)
     setMiniCartOpen(true)
-    window.setTimeout(() => setMiniCartOpen(false), 4500)
 
     setNotice('Added to your shopping bag')
     window.setTimeout(() => setNotice(''), 2200)
@@ -224,7 +267,9 @@ export default function App() {
   const footer = <footer className="bottom-bar"><span>© MANA NELA SIRI</span><span>THE RICHNESS OF OUR SOIL</span><button onClick={() => go('products')}>EXPLORE COLLECTION <ArrowRight size={14}/></button></footer>
 
   return (
-    <main className="app-shell">
+    <main className="app-shell" ref={shell} onKeyDown={event => {
+      if (miniCartOpen && event.key === 'Escape') closeMiniCart()
+    }}>
       {header}
       {(store.blocked || saveFailed) && <p className="mns-demo-note" role="alert">{store.blocked
         ? 'Saved demo data is inaccessible or damaged. Changes blocked to preserve it.'
@@ -243,7 +288,7 @@ export default function App() {
             <button
               type="button"
               aria-label="Close mini cart"
-              onClick={() => setMiniCartOpen(false)}
+              onClick={closeMiniCart}
             >×</button>
           </div>
           <div className="mns-mini-cart-product">
@@ -259,10 +304,10 @@ export default function App() {
             <strong>{formatINR(subtotalPaise)}</strong>
           </div>
           <div className="mns-mini-cart-actions">
-            <button type="button" onClick={() => { setMiniCartOpen(false); go('cart') }}>
+            <button type="button" onClick={() => go('cart')}>
               VIEW BAG
             </button>
-            <button type="button" disabled={!ready} onClick={() => { setMiniCartOpen(false); go('checkout') }}>
+            <button type="button" disabled={!ready} onClick={() => go('checkout')}>
               CHECKOUT <ArrowRight size={14} />
             </button>
           </div>
@@ -288,7 +333,7 @@ export default function App() {
 
       {screen === 'products' && <section className="collection-screen">
         <div className="showroom-heading"><div><div className="eyebrow"><span/> THE MANA NELA SIRI COLLECTION</div><h1>Discover the <em>goodness.</em></h1><p>Explore our traditional oil collection.</p></div><span className="collection-count">05 PRODUCTS</span></div>
-        <label className="mns-search"><Search size={18}/><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search oils..."/></label>
+        <label className="mns-search"><Search size={18}/><input aria-label="Search oils" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search oils..."/></label>
         <div className="product-grid">
           {filtered.map((p) => (
             <button
@@ -345,11 +390,11 @@ export default function App() {
           </div>
           <p className="detail-note">Synthetic demo stock only. Actual availability is unconfirmed.</p>
           <div className="mns-buy-row">
-            <button className="primary-button" disabled={store.blocked || unavailable} onClick={e => add(e.currentTarget)}>
+            <button ref={addButton} className="primary-button" disabled={store.blocked || unavailable} onClick={e => add(e.currentTarget)}>
               {unavailable ? 'Unavailable' : 'Add ' + selected.packLabel} <ShoppingBag size={16}/>
             </button>
           </div>
-          <div className="product-controls"><button onClick={() => setActive(products[(products.findIndex(p => p.id === active) + products.length - 1) % products.length].id)}><ArrowLeft size={18}/></button><span>{products.findIndex(p => p.id === active) + 1} — 05</span><button onClick={() => setActive(products[(products.findIndex(p => p.id === active) + 1) % products.length].id)}><ArrowRight size={18}/></button></div>
+          <div className="product-controls"><button aria-label="Previous product" onClick={() => setActive(products[(products.findIndex(p => p.id === active) + products.length - 1) % products.length].id)}><ArrowLeft size={18}/></button><span>{products.findIndex(p => p.id === active) + 1} — 05</span><button aria-label="Next product" onClick={() => setActive(products[(products.findIndex(p => p.id === active) + 1) % products.length].id)}><ArrowRight size={18}/></button></div>
         </div></div>
       </section>}
 
@@ -411,7 +456,7 @@ export default function App() {
               }}>Edit price / stock</button>}
             </div>
           }))}</div>
-          <h2>Customer orders</h2>{orders.length ? orders.map(o=><article className="mns-order-card" key={o.id}><div><strong>{o.id} · {o.customer}</strong><span>{o.phone} · {o.address}</span><span>{o.items.map(i=>`${productById(i.productId)?.name || i.productId} (${i.pack}) × ${i.quantity}`).join(', ')}</span><span>{o.payment}</span></div><div><strong>{formatINR(o.totalPaise)}</strong><select value={o.status} onChange={e=>updateStatus(o.id,e.target.value)}><option>Placed</option><option>Confirmed</option><option>Packing</option><option>Dispatched</option><option>Delivered</option><option>Cancelled</option></select></div></article>) : <p>No demo orders have been placed yet.</p>}
+          <h2>Customer orders</h2>{orders.length ? orders.map(o=><article className="mns-order-card" key={o.id}><div><strong>{o.id} · {o.customer}</strong><span>{o.phone} · {o.address}</span><span>{o.items.map(i=>`${productById(i.productId)?.name || i.productId} (${i.pack}) × ${i.quantity}`).join(', ')}</span><span>{o.payment}</span></div><div><strong>{formatINR(o.totalPaise)}</strong><select aria-label={`Status for order ${o.id}`} value={o.status} onChange={e=>updateStatus(o.id,e.target.value)}><option>Placed</option><option>Confirmed</option><option>Packing</option><option>Dispatched</option><option>Delivered</option><option>Cancelled</option></select></div></article>) : <p>No demo orders have been placed yet.</p>}
         </>}
       </section>}
 

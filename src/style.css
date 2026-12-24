@@ -18,6 +18,37 @@ html, body, #root { margin: 0; min-height: 100%; width: 100%; }
 body { min-width: 320px; min-height: 100vh; background: var(--forest); }
 button { font: inherit; cursor: pointer; }
 
+.app-shell :is(button, input, select, textarea):focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 6px #173426;
+}
+
+.desktop-nav button,
+.bottom-bar button,
+.text-button,
+.back-to-collection,
+.mns-cart-item > button {
+  min-width: 32px;
+  min-height: 32px;
+}
+
+.detail-fact select {
+  min-height: 36px;
+  padding: 0 10px;
+  font-size: 16px;
+  background: #fffdf8;
+  color: #173426;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-shell .hero-copy,
+  .app-shell .collection-screen,
+  .app-shell .product-detail-screen {
+    animation: none;
+  }
+}
+
 .app-shell {
   min-height: 100vh;
   display: flex;
@@ -1476,7 +1507,7 @@ button {
 }
 
 .mns-search input::placeholder {
-  color: #77766d !important;
+  color: #616057 !important;
   opacity: 1 !important;
 }
 
@@ -1493,7 +1524,7 @@ button {
 
 .collection-card-tag,
 .collection-card-link {
-  color: #9b7940 !important;
+  color: #7c5b27 !important;
 }
 
 
@@ -1626,6 +1657,17 @@ button {
 }
 
 .gallery-indicators button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.gallery-indicators button::before {
+  content: '';
   width: 7px;
   height: 7px;
   border: 0;
@@ -1636,7 +1678,7 @@ button {
   transition: width .25s ease, background .25s ease;
 }
 
-.gallery-indicators button.active {
+.gallery-indicators button.active::before {
   width: 23px;
   background: var(--gold);
 }
