@@ -8,7 +8,15 @@ Only explicit imports of `src/demoCatalogue.ts` supply the five demo oils and fi
 
 `loadApiCatalogue` takes an injected reader for decoded product arrays. No HTTP client is connected yet. Empty results stay empty and errors propagate. At ingestion, require unique nonblank IDs, positive safe integer prices and nonnegative safe integer API stock. Known weights and capacities must be positive whole grams and millilitres respectively. Missing weight blocks shipping calculations. Never derive it from capacity.
 
-**Migration dependency.** App.tsx still reads rupee-based browser products, shares stock across packs and keys cart lines by pack label. Its 500 ml and 1 litre prices, checkout deductions and admin edits depend on that model. Migrate those consumers together after agreeing how to handle existing saved carts and products. Preserve historical order totals. Never silently reinterpret old packs as new variants.
+## Phase 2.4 browser demo
+
+App.tsx uses demoCatalogue explicitly. The collection shows the 1L price and the product selector reads each pack's independent price. Cart lines reference a validated product and globally unique variant ID. Demo inventory starts at 100 synthetic units per variant, matching the checkout quantity ceiling. Demo admin edits affect one variant only. This overlay never supplies production inventory or changes catalogue availability. Only the item subtotal is known. Shipping is payable and both the charge and final total remain unknown. Checkout simulates an online order locally with no payment request. Use fictional details only.
+
+On first read, demoStore.ts imports legacy data in memory. The first successful edit or warning dismissal saves cart, inventory, order snapshots and warnings together under mns-demo-v2. Original mns-cart, mns-products and mns-orders keys remain untouched. Subsequent reads use v2 even for an empty cart.
+
+- Only exact legacy 1 litre packs with known IDs map to 1L, including peanut to Groundnut Oil. Duplicate lines merge within the quantity limit. Unsupported 500 ml, invalid, unknown and over-limit lines stay in the original key with a visible warning. Review the bag before proceeding.
+- Old 500 ml prices and shared stock have no independent variant equivalent. They remain in the old key. Imported carts use current demo prices. Historical orders keep original pack labels and totals converted from rupees to paise. New orders snapshot variant IDs, unit prices and merchandise subtotal.
+- Unreadable legacy arrays trigger warnings. Damaged v2 data blocks edits. Stale writes or storage failures leave changes unconfirmed. Reload after resolving storage access. Preserve the original keys before any manual recovery. Browser storage is demo-only and provides no authentication or production order authority.
 
 ## Implemented in backend source at 46b251b
 

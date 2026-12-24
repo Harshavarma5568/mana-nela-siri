@@ -180,8 +180,8 @@ Phase 2.2 tooling is present. See [frontend validation](frontend-validation.md) 
 | Area | Owner | Current state and next verification |
 |---|---|---|
 | Brand and intro | Manikanta | Presentation exists. Both cinematic files are local and untracked. Verify mobile performance, reduced motion and accessibility. |
-| Catalogue and cart | Manikanta | Phase 2.3 added an isolated catalogue and [API handoff](catalogue-contract.md). Browser demo migration requires coordinated cart, storage, checkout and admin changes. |
-| Checkout and shipping | Both | Demo form and COD option remain. Verify prepaid-only checkout, both quotes, weight boundaries, PIN restrictions and reservation expiry. |
+| Catalogue and cart | Manikanta | Variant selection, independent demo prices and [versioned migration](catalogue-contract.md) implemented. Verify real inventory against the API. |
+| Checkout and shipping | Both | Local online simulation only. Shipping payable, quote pending. Verify both quotes, weight boundaries, PIN restrictions and reservation expiry. |
 | Payments and orders | Both | Simulated payment and local order history. Test verification, duplicates, late events and reconciliation in Test Mode. |
 | Admin and notifications | Both | Local demo edits only. Verify owner access, inventory, reports and notification retries. |
 | Packing and tracking | Both | Packing animation unverified. Test transitions and unauthorized guest access. |
@@ -192,6 +192,7 @@ Add new entries at the top. Include date, decision, owner and affected files/API
 
 | Date | Decision / update | Owner | References |
 |---|---|---|---|
+| 2026-12-24 | Phase 2.4 integrated demo variants and versioned browser storage. Legacy keys retained. | Manikanta | [Migration notes](catalogue-contract.md) |
 | 2026-12-24 | Phase 2.3 recorded five oils, fifteen demo variants and API gaps. Legacy browser flows remain unchanged. | Manikanta | [Catalogue contract](catalogue-contract.md) |
 | 2026-12-24 | Master specification supersedes earlier commercial terms. Every order requires shipping charges and online prepayment. Recorded integration gaps and Phase 2.2 checks. | Team | Sections 3, 4 and 6 |
 | 2026-12-24 | Phase 1 supersedes the 1L-only decision. Confirmed ownership, capacities, guest checkout, shipping, stock reservation, Razorpay and design requirements. | Team | Sections 1–6 |
