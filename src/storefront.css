@@ -378,6 +378,30 @@
     font: 1.13rem var(--display);
     letter-spacing: 0.07em;
   }
+  .social-links {
+    display: flex;
+    gap: 6px;
+    justify-content: center;
+  }
+  .social-links a {
+    width: 44px;
+    border-radius: 50%;
+    border: 1px solid currentColor;
+  }
+  .heritage .social-links {
+    justify-content: flex-start;
+    color: var(--rust);
+  }
+  .social-links a:hover {
+    color: var(--ink);
+    background: var(--saffron);
+  }
+  @media (max-width: 679px) {
+    .bottom-bar .social-links {
+      width: 100%;
+    }
+  }
+  .bottom-bar .social-links a:focus-visible,
   .bottom-bar button:focus-visible {
     outline-color: var(--saffron);
   }

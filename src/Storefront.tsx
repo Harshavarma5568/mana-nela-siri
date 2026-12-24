@@ -4,6 +4,48 @@ import { demoProducts } from './demoCatalogue'
 import type { Inventory } from './cart'
 import { formatINR } from './currency'
 import fields from './assets/fields.svg'
+import { socialLinks } from './socialLinks'
+
+export function SocialLinks() {
+  return (
+    <nav className="social-links" aria-label="Mana Nela Siri on social media">
+      {socialLinks.map(({ platform, href }) => (
+        <a
+          key={platform}
+          href={href}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={`Mana Nela Siri on ${platform} (opens in a new tab)`}
+          title={platform}
+        >
+          <svg
+            aria-hidden="true"
+            focusable="false"
+            width="22"
+            height="22"
+            viewBox="0 0 24 24"
+            fill="currentColor"
+          >
+            {platform === 'Instagram' ? (
+              <>
+                <g fill="none" stroke="currentColor" strokeWidth="2">
+                  <rect x="3" y="3" width="18" height="18" rx="5" />
+                  <circle cx="12" cy="12" r="4.25" />
+                </g>
+                <circle cx="17.5" cy="6.5" r="1.25" />
+              </>
+            ) : (
+              <path
+                fillRule="evenodd"
+                d="M12 4.5c-2.4 0-7.5.1-9 .7C1.3 6 1 8.3 1 12s.3 6 2 6.8c1.5.6 6.6.7 9 .7s7.5-.1 9-.7c1.7-.8 2-3.1 2-6.8s-.3-6-2-6.8c-1.5-.6-6.6-.7-9-.7ZM10 8.5l6 3.5-6 3.5Z"
+              />
+            )}
+          </svg>
+        </a>
+      ))}
+    </nav>
+  )
+}
 
 export function ProductImage({ src, alt }: { src: string; alt: string }) {
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
@@ -145,6 +187,7 @@ export function Home({
           <button className="text-button" onClick={shop}>
             Explore the collection <ArrowRight size={17} />
           </button>
+          <SocialLinks />
         </div>
       </section>
     </>

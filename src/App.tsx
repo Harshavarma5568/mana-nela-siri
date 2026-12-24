@@ -5,7 +5,7 @@ import {
   Boxes, LogOut, CheckCircle2
 } from 'lucide-react'
 
-import { Home, ProductGrid, ProductImage } from './Storefront'
+import { Home, ProductGrid, ProductImage, SocialLinks } from './Storefront'
 import { bagSummary, canSupply, changeQuantity, resolveVariant, validSetting } from './cart'
 import { demoProducts as products, productById } from './demoCatalogue'
 import type { CartItem } from './commerce'
@@ -280,6 +280,7 @@ export default function App() {
       <button onClick={shop}>Shop oils</button>
       <button onClick={() => go('orders')}>My orders</button>
       <button onClick={() => go('admin')}>Admin</button>
+      <SocialLinks />
     </footer>
   ) : <footer className="bottom-bar"><span>© MANA NELA SIRI</span><span>THE RICHNESS OF OUR SOIL</span><button onClick={() => go('products')}>EXPLORE COLLECTION <ArrowRight size={14}/></button></footer>
 

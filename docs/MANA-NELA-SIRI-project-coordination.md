@@ -52,6 +52,8 @@ Combine premium traditional Indian heritage with futuristic design. Preserve the
 
 Brand palette — `#E1D9B8`, `#C4AC9D`, `#775D38`, `#F0B505`, `#9E472A`, `#3A281E`, `#F7F2E7`.
 
+Official profiles are [Instagram](https://www.instagram.com/mananelasiri/) and [YouTube](https://youtube.com/@mananelasiri). The heritage section and customer footer share `src/socialLinks.ts`. Future owner settings must validate HTTPS destinations against the corresponding platform hosts before publication. No social embeds or tracking scripts are required.
+
 ### Initial catalogue
 
 Temporary demo prices in INR only. The client has not approved production prices or confirmed which variants are available.
