@@ -5,6 +5,7 @@ import {
   Boxes, LogOut, CheckCircle2
 } from 'lucide-react'
 
+import { demoCartTotalPaise, demoPackPricePaise } from './cart'
 import type { DemoCartItem, DemoProduct, Paise } from './commerce'
 import { formatINR, rupeesToPaise } from './currency'
 
@@ -134,10 +135,7 @@ export default function App() {
     return () => window.clearInterval(timer)
   }, [product?.id])
   const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0)
-  const cartTotalPaise = cart.reduce((sum, item) => {
-    const p = products.find(x => x.id === item.productId)
-    return sum + (p ? p.pricePaise * item.quantity * (item.pack === '1 litre' ? 2 : 1) : 0)
-  }, 0)
+  const cartTotalPaise = demoCartTotalPaise(cart, products)
   const filtered = useMemo(() => products.filter(p => `${p.name} ${p.tag}`.toLowerCase().includes(search.toLowerCase())), [products, search])
 
   const go = (next: Screen) => { setScreen(next); window.scrollTo({ top: 0, behavior: 'smooth' }) }
@@ -326,7 +324,7 @@ export default function App() {
             <div>
               <strong>{lastAddedProduct.name}</strong>
               <span>{lastAdded?.pack} · Quantity {lastAddedQuantity}</span>
-              <small>{formatINR(lastAddedProduct.pricePaise * (lastAdded?.pack === '1 litre' ? 2 : 1))} demo price</small>
+              <small>{formatINR(demoPackPricePaise(lastAddedProduct.pricePaise, lastAdded?.pack ?? '500 ml'))} demo price</small>
             </div>
           </div>
           <div className="mns-mini-cart-footer">
@@ -413,7 +411,7 @@ export default function App() {
         </div><div className="detail-copy">
           <span className="product-tag">{product.tag}</span><h1>{product.name}</h1><p>{product.subtitle}</p><div className="product-rule"/>
           <div className="detail-fact"><span>500 ML</span><strong>{formatINR(product.pricePaise)} <small>(demo price)</small></strong></div>
-          <div className="detail-fact"><span>1 LITRE</span><strong>{formatINR(product.pricePaise * 2)} <small>(demo price)</small></strong></div>
+          <div className="detail-fact"><span>1 LITRE</span><strong>{formatINR(demoPackPricePaise(product.pricePaise, '1 litre'))} <small>(demo price)</small></strong></div>
           <p className="detail-note">Demonstration prices and pack sizes only. Confirm actual prices and availability before launch.</p>
           <div className="mns-buy-row"><button className="primary-button" onClick={e => add(product.id, '500 ml', e.currentTarget)}>Add 500 ml <ShoppingBag size={16}/></button><button className="primary-button" onClick={e => add(product.id, '1 litre', e.currentTarget)}>Add 1 litre <Plus size={16}/></button></div>
           <div className="product-controls"><button onClick={() => setActive(products[(products.findIndex(p => p.id === active) + products.length - 1) % products.length].id)}><ArrowLeft size={18}/></button><span>{products.findIndex(p => p.id === active) + 1} — 05</span><button onClick={() => setActive(products[(products.findIndex(p => p.id === active) + 1) % products.length].id)}><ArrowRight size={18}/></button></div>
@@ -422,7 +420,7 @@ export default function App() {
 
       {screen === 'cart' && <section className="mns-page"><button className="back-to-collection" onClick={() => go('products')}><ArrowLeft size={16}/> CONTINUE SHOPPING</button><h1>Your <em>shopping bag.</em></h1>
         {!cart.length ? <div className="mns-empty"><ShoppingCart size={40}/><h2>Your bag is empty</h2><button className="primary-button" onClick={() => go('products')}>Explore oils</button></div> : <>
-          <div className="mns-cart-list">{cart.map(item => {const p = products.find(x => x.id === item.productId);if(!p)return null;const pricePaise=p.pricePaise*(item.pack==='1 litre'?2:1);return <div className="mns-cart-item" key={item.productId+item.pack}><img src={p.image} alt={p.name} loading="lazy" decoding="async"/><div><strong>{p.name}</strong><span>{item.pack} · {formatINR(pricePaise)} demo</span><div className="mns-qty"><button onClick={() => changeQty(item.productId,item.pack,-1)}><Minus size={14}/></button><b>{item.quantity}</b><button onClick={() => changeQty(item.productId,item.pack,1)}><Plus size={14}/></button></div></div><strong>{formatINR(pricePaise*item.quantity)}</strong><button aria-label="Remove item" onClick={() => remove(item.productId,item.pack)}><Trash2 size={17}/></button></div>})}</div>
+          <div className="mns-cart-list">{cart.map(item => {const p = products.find(x => x.id === item.productId);if(!p)return null;const pricePaise=demoPackPricePaise(p.pricePaise, item.pack);return <div className="mns-cart-item" key={item.productId+item.pack}><img src={p.image} alt={p.name} loading="lazy" decoding="async"/><div><strong>{p.name}</strong><span>{item.pack} · {formatINR(pricePaise)} demo</span><div className="mns-qty"><button onClick={() => changeQty(item.productId,item.pack,-1)}><Minus size={14}/></button><b>{item.quantity}</b><button onClick={() => changeQty(item.productId,item.pack,1)}><Plus size={14}/></button></div></div><strong>{formatINR(pricePaise*item.quantity)}</strong><button aria-label="Remove item" onClick={() => remove(item.productId,item.pack)}><Trash2 size={17}/></button></div>})}</div>
           <div className="mns-summary"><span>Demo subtotal</span><strong>{formatINR(cartTotalPaise)}</strong><p>Delivery charges are not included in this demonstration.</p><button className="primary-button" onClick={() => go('checkout')}>Proceed to checkout <ArrowRight size={16}/></button></div>
         </>}
       </section>}
