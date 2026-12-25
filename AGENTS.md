@@ -55,6 +55,12 @@ For every implementation, follow these steps.
 - Push only approved frontend changes and only to `feature/hari-frontend-v2`.
 - Never force-push or merge directly into `main` without explicit approval. Use reviewed pull requests for integration.
 
+## Token efficiency
+
+- Use targeted file inspection. Avoid unnecessary full-repository scans and repeated file reads.
+- Reuse verified findings when they still apply. Do not repeat completed development phases.
+- Keep explanations concise. Preserve all required reviews, validation, clarification and reporting.
+
 ## Reporting
 
 Keep task completion reports under 150 words. Cover changed files, validation results, blockers and Git status.
