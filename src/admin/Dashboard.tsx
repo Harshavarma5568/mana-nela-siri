@@ -121,9 +121,13 @@ function Fulfilment({
 }
 
 export default function Dashboard({
+  ledger,
+  navigate,
   alerts,
   summary: { sales, fulfilment, recent },
 }: {
+  ledger: { exceptions: number; failures: number }
+  navigate: (label: 'Payments' | 'Notifications') => void
   summary: Summary
   alerts: ReturnType<PreviewCatalogue['alerts']>
 }) {
@@ -138,6 +142,14 @@ export default function Dashboard({
           <CalendarDays size={16} aria-hidden="true" />
           Sample week &middot; 14–20 Dec 2026
         </span>
+      </div>
+      <div className="cm ledger-links">
+        <button onClick={() => navigate('Payments')}>
+          Payment exceptions · {ledger.exceptions}
+        </button>
+        <button onClick={() => navigate('Notifications')}>
+          Notification failures · {ledger.failures}
+        </button>
       </div>
       <div className="oa-metrics">
         <Metric

@@ -1,5 +1,15 @@
 # Frontend validation
 
+## Phase 3.7.5 payment and owner notification preview
+
+Development owner mode only. Search the synthetic Razorpay ledger by payment, gateway order or store reference. Exception amounts are verified gateway observations, never additional sales. The owner WhatsApp preview shows synthetic delivery details in memory. Test Conflict, Error and Lost response on the failed message. Retry appends one queued event. Filtering by Failed then hides it. Refreshing the browser resets the session.
+
+Before enabling production, agree an owner-only GET `/admin/payments` with transaction history, INR paise, server timestamps and exception reasons. Enforce backend authorization, session expiry, CSRF protection and audit on reads and retries. Independently verify signed Razorpay events, capture, currency, amount, order identity and reservation before releasing fulfilment. Reconcile late, duplicate and inconsistent captures separately.
+
+Use the official WhatsApp Cloud API from a backend worker only. Configure the business account, sender phone ID, protected credentials, verified opted-in owner recipient and approved utility template with reviewed variables. Use an authenticated admin reference without guest proof, customer data or bearer tokens in URLs. Review data minimization, lawful disclosure and retention before sharing addresses or phone numbers. Restrict recipient changes and redact payloads from logs, analytics and error reports.
+
+Create one durable outbox entry per verified paid order and notification purpose. Delivery failures must leave payment and fulfilment intact. Mount the handoff notification endpoints with version checks and durable retry keys. Lock jobs, reconcile ambiguous timeouts against provider IDs before resending, verify and deduplicate signed delivery webhooks and reject stale status regressions. Use capped backoff with jitter for transient failures, audit attempts and escalate exhausted or permanent failures. No browser delivery or live provider connections.
+
 ## Phase 3.7.4 orders and shipping preview
 
 Orders expand the fictional dashboard week into synthetic paid snapshots. Only verified captured payments with clear reconciliation are eligible. Imported sample stages are starting points, not carrier events. Advance one step at a time using a dated source note. Enter a unique sample consignment, dispatch date and independently measured whole grams including packaging for dispatch at the Autonagar 500070 counter. Print previews are marked as samples. No real tracking feeds or notifications are connected.

@@ -17,6 +17,8 @@ import {
 } from 'lucide-react'
 import { decodeSession, type OwnerSession } from './session'
 import { previewAdapter, scenarios, type Scenario } from './fixtures'
+import { LedgerView } from './LedgerView'
+import { previewLedger } from './reconciliationMock'
 import Dashboard from './Dashboard'
 import { OperationsView } from './Operations'
 import { previewOperations } from './operationsMock'
@@ -41,6 +43,7 @@ type Section = (typeof sections)[number][0]
 
 function Workspace({ empty, logout }: { empty: boolean; logout: () => void }) {
   const [operations] = useState(() => previewOperations(empty))
+  const [ledger] = useState(() => previewLedger(operations.snapshots()))
   const [catalogue] = useState(() => previewCatalogue(empty))
   const [inventoryProduct, setInventoryProduct] = useState('')
   const [current, setCurrent] = useState<Section>('Dashboard')
@@ -108,7 +111,13 @@ function Workspace({ empty, logout }: { empty: boolean; logout: () => void }) {
           Owner <ChevronRight size={14} aria-hidden="true" />
           {current}
         </div>
-        {current === 'Orders' || current === 'Shipping' ? (
+        {current === 'Payments' || current === 'Notifications' ? (
+          <LedgerView
+            key={current}
+            client={ledger}
+            notifications={current === 'Notifications'}
+          />
+        ) : current === 'Orders' || current === 'Shipping' ? (
           <OperationsView key={current} section={current} client={operations} />
         ) : current === 'Products' ||
           current === 'Categories' ||
@@ -140,6 +149,8 @@ function Workspace({ empty, logout }: { empty: boolean; logout: () => void }) {
           </>
         ) : (
           <Dashboard
+            ledger={ledger.summary()}
+            navigate={navigate}
             summary={operations.summary()}
             alerts={catalogue.alerts()}
           />

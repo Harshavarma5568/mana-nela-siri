@@ -140,6 +140,7 @@ export function previewOperations(empty = false) {
     simulate(value: Fault) {
       fault = value
     },
+    snapshots: () => structuredClone(data.orders),
     summary() {
       const counts = fulfilment.map((row, i) => ({
         ...row,
