@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import {
   checkout,
   Conflict,
@@ -7,6 +7,8 @@ import {
   type Guest,
   type Review,
 } from './checkout'
+import { OrderDetails } from './OrderDetails'
+import type { GuestPreview } from './guestOrderMock'
 import { PaymentPreview } from './PaymentPreview'
 import type { Reservation } from './payment'
 import { mockCheckout } from './checkoutMock'
@@ -48,6 +50,7 @@ export default function GuestCheckout({
   const [failure, setFailure] = useState('')
   const [conflict, setConflict] = useState(false)
   const [reservation, setReservation] = useState<Reservation>()
+  const [preview, setPreview] = useState<GuestPreview>()
   const until = reservation?.until
   const { choice } = context
   useEffect(() => {
@@ -60,7 +63,7 @@ export default function GuestCheckout({
   }, [])
   useEffect(() => {
     heading.current?.focus()
-  }, [review, until, conflict])
+  }, [review, until, conflict, preview])
 
   async function submit(event: FormEvent) {
     event.preventDefault()
@@ -126,6 +129,13 @@ export default function GuestCheckout({
       if (!controller.signal.aborted) setBusy(false)
     }
   }
+  const receipt = useMemo(
+    () =>
+      reservation && review
+        ? { order: reservation, review, service: choice.serviceId }
+        : null,
+    [reservation, review, choice.serviceId],
+  )
   return (
     <dialog
       ref={dialog}
@@ -140,112 +150,125 @@ export default function GuestCheckout({
         Back to bag
       </button>
       <h2 id="guest-title" tabIndex={-1} ref={heading}>
-        {until
-          ? 'Simulated reservation'
-          : review
-            ? 'Review your order'
-            : 'Guest checkout'}
+        {preview
+          ? 'Order details'
+          : until
+            ? 'Simulated reservation'
+            : review
+              ? 'Review your order'
+              : 'Guest checkout'}
       </h2>
       <p>
         Development simulation only. Use fictional details. No order, stock hold
         or payment will be made.
       </p>
-      <p>
-        {services[choice.serviceId]} &middot; PIN {request.pincode}
-      </p>
-      <form
-        className="mns-form"
-        onSubmit={submit}
-        autoComplete="off"
-        noValidate
-      >
-        {!review ? (
-          fields.map(([name, label]) => (
-            <label key={name} className="delivery-field">
-              {label}
-              <input
-                id={'guest-' + name}
-                value={guest[name] ?? ''}
-                type={name === 'customerMobile' ? 'tel' : 'text'}
-                inputMode={name === 'customerMobile' ? 'numeric' : 'text'}
-                required={name !== 'addressLine2' && name !== 'landmark'}
-                readOnly={busy || conflict}
-                aria-invalid={!!errors[name]}
-                aria-describedby={errors[name] ? 'error-' + name : undefined}
-                onChange={event => {
-                  setGuest({ ...guest, [name]: event.target.value })
-                  setErrors({ ...errors, [name]: undefined })
-                }}
-              />
-              {errors[name] && <span id={'error-' + name}>{errors[name]}</span>}
-            </label>
-          ))
-        ) : (
-          <>
-            {!until && (
-              <p>
-                {guest.customerName} &middot; {guest.customerMobile}
-                <br />
-                {[guest.addressLine1, guest.addressLine2, guest.landmark]
-                  .filter(Boolean)
-                  .join(', ')}
-              </p>
+      {preview && receipt ? (
+        <OrderDetails preview={preview} receipt={receipt} />
+      ) : (
+        <>
+          <p>
+            {services[choice.serviceId]} &middot; PIN {request.pincode}
+          </p>
+          <form
+            className="mns-form"
+            onSubmit={submit}
+            autoComplete="off"
+            noValidate
+          >
+            {!review ? (
+              fields.map(([name, label]) => (
+                <label key={name} className="delivery-field">
+                  {label}
+                  <input
+                    id={'guest-' + name}
+                    value={guest[name] ?? ''}
+                    type={name === 'customerMobile' ? 'tel' : 'text'}
+                    inputMode={name === 'customerMobile' ? 'numeric' : 'text'}
+                    required={name !== 'addressLine2' && name !== 'landmark'}
+                    readOnly={busy || conflict}
+                    aria-invalid={!!errors[name]}
+                    aria-describedby={
+                      errors[name] ? 'error-' + name : undefined
+                    }
+                    onChange={event => {
+                      setGuest({ ...guest, [name]: event.target.value })
+                      setErrors({ ...errors, [name]: undefined })
+                    }}
+                  />
+                  {errors[name] && (
+                    <span id={'error-' + name}>{errors[name]}</span>
+                  )}
+                </label>
+              ))
+            ) : (
+              <>
+                {!until && (
+                  <p>
+                    {guest.customerName} &middot; {guest.customerMobile}
+                    <br />
+                    {[guest.addressLine1, guest.addressLine2, guest.landmark]
+                      .filter(Boolean)
+                      .join(', ')}
+                  </p>
+                )}
+                {review.items.map(item => (
+                  <p key={item.productVariantId}>
+                    {item.productName} &middot; {item.variantLabel} &times;{' '}
+                    {item.quantity} &middot; {formatINR(item.lineTotalPaise)}
+                  </p>
+                ))}
+                <p>
+                  Subtotal {formatINR(review.subtotalPaise)}
+                  <br />
+                  Shipping {formatINR(review.shippingFeePaise)}
+                  <br />
+                  Tax {formatINR(review.taxPaise)}
+                </p>
+                <b>Simulated total {formatINR(review.totalPaise)}</b>
+                {!until && !busy && !conflict && (
+                  <button
+                    type="button"
+                    className="text-button"
+                    onClick={() => {
+                      setReview(undefined)
+                      setFailure('')
+                    }}
+                  >
+                    Edit details
+                  </button>
+                )}
+              </>
             )}
-            {review.items.map(item => (
-              <p key={item.productVariantId}>
-                {item.productName} &middot; {item.variantLabel} &times;{' '}
-                {item.quantity} &middot; {formatINR(item.lineTotalPaise)}
+            {failure && !expired && <p role="alert">{failure}</p>}
+            {receipt ? (
+              <PaymentPreview receipt={receipt} onCapture={setPreview} />
+            ) : expired ? (
+              <p role="alert">
+                Shipping quote expired. Return to your bag to check delivery
+                again.
               </p>
-            ))}
-            <p>
-              Subtotal {formatINR(review.subtotalPaise)}
-              <br />
-              Shipping {formatINR(review.shippingFeePaise)}
-              <br />
-              Tax {formatINR(review.taxPaise)}
-            </p>
-            <b>Simulated total {formatINR(review.totalPaise)}</b>
-            {!until && !busy && !conflict && (
+            ) : conflict ? (
               <button
+                className="primary-button"
                 type="button"
-                className="text-button"
-                onClick={() => {
-                  setReview(undefined)
-                  setFailure('')
-                }}
+                onClick={() => window.location.reload()}
               >
-                Edit details
+                Refresh bag
+              </button>
+            ) : (
+              <button className="primary-button" disabled={busy}>
+                {busy
+                  ? 'Checking...'
+                  : failure
+                    ? 'Retry'
+                    : review
+                      ? 'Simulate reservation'
+                      : 'Review order'}
               </button>
             )}
-          </>
-        )}
-        {failure && !expired && <p role="alert">{failure}</p>}
-        {reservation ? (
-          <PaymentPreview order={reservation} />
-        ) : expired ? (
-          <p role="alert">
-            Shipping quote expired. Return to your bag to check delivery again.
-          </p>
-        ) : conflict ? (
-          <button
-            className="primary-button"
-            type="button"
-            onClick={() => window.location.reload()}
-          >
-            Refresh bag
-          </button>
-        ) : (
-          <button className="primary-button" disabled={busy}>
-            {busy
-              ? 'Checking...'
-              : failure
-                ? 'Retry'
-                : review
-                  ? 'Simulate reservation'
-                  : 'Review order'}
-          </button>
-        )}
-      </form>
+          </form>
+        </>
+      )}
     </dialog>
   )
 }

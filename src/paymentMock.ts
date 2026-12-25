@@ -1,3 +1,5 @@
+import { guestOrderMock } from './guestOrderMock'
+import type { Receipt } from './guestOrder'
 import type { PaymentSource, Reservation, Method } from './payment'
 
 export const scenarios = {
@@ -19,6 +21,7 @@ export function paymentMock(order: Reservation) {
     | { key: string; method: Method; gatewayOrderId: string; reference: string }
     | undefined
   let lost = false
+  let captured = false
   const iso = (time: number) => new Date(time).toISOString()
   function response() {
     if (!attempt) throw Error()
@@ -72,6 +75,7 @@ export function paymentMock(order: Reservation) {
           capturedAt: data.serverTime,
           orderStatus: 'CONFIRMED',
         })
+        captured = scenario === 'captured' && Date.now() < order.expiresAt
         if (scenario === 'late')
           Object.assign(data, {
             reconciliationStatus: 'REQUIRED',
@@ -86,6 +90,10 @@ export function paymentMock(order: Reservation) {
   }
   return {
     source,
+    openGuest(receipt: Receipt) {
+      if (!captured || receipt.order !== order) throw Error()
+      return guestOrderMock(receipt)
+    },
     setScenario(value: Scenario) {
       scenario = value
     },

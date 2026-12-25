@@ -1,5 +1,13 @@
 # Frontend validation
 
+## Phase 3.6 order and tracking preview
+
+Choose Capture confirmed in the simulated payment backend and check status. A second protected read must match the captured reservation, purchased variants, shipping and totals before confirmation. The bottle illustration never advances fulfilment. Check reduced motion and each of the six explicit fixture stages, pending, unavailable, error and retry. The sample consignment is inert. The [India Post site](https://www.indiapost.gov.in/) opens without sending order data or a consignment number.
+
+- Guest access remains provisional. The development mock binds a random in-memory proof to one session and order. Closing the dialog discards access. Before integration agree a server-issued, order-scoped, revocable, short-lived guest session with secure HttpOnly cookies, appropriate SameSite policy, rate limits and private no-store responses. Define secure recovery without OTP. Never authorize by order number alone or expose proofs in URLs, logs or browser storage.
+- Both GET /api/orders/:orderNumber and GET /api/orders/:orderNumber/tracking require server-side authorization on each read. Confirm captured payment, reconciliation, immutable receipt, service, shipment status, carrier, consignment format and update time contracts. Agree dispatch transitions, authorized owner entry and verified carrier updates. Keep unknown tracking pending and never infer delivery or estimates from elapsed time.
+- The backend must enqueue owner WhatsApp notifications after verified capture only. Agree an authorized owner recipient, consent, approved provider and template, minimum necessary order and dispatch details, server-only credentials, deduplication by order and event, retries and delivery auditing. Notification failures must preserve paid orders. No messages are sent in this preview.
+
 ## Phase 3.5 payment preview
 
 Use the development guest preview and start a simulated reservation. The in-memory provider has no SDK, external payment URL, card input, payment network call or payment persistence. The QR icon is intentionally non-scannable. The copy action writes only a non-working payment.invalid URL with a random mock reference. No payment is sent. Closing the dialog discards all mock state.

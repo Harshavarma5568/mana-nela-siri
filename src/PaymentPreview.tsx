@@ -6,10 +6,11 @@ import {
   methods,
   verify,
   type Method,
-  type Reservation,
   type Session,
   type Result,
 } from './payment'
+import type { Receipt } from './guestOrder'
+import type { GuestPreview } from './guestOrderMock'
 import { paymentMock, scenarios, type Scenario } from './paymentMock'
 
 const notices = {
@@ -21,12 +22,19 @@ const notices = {
   failed: 'Payment failed. Check status before trying again.',
   expired: 'Payment window expired. Check for a late payment.',
   reconciliation: 'Reconciliation required. Do not pay again. No fulfilment.',
-  confirmed: 'Mock backend confirmed capture. Simulated order confirmed.',
+  confirmed: 'Capture verified. Checking order access.',
   error: 'Unable to verify the result. Retry the same attempt.',
 }
 type State = Result | 'idle' | 'starting' | 'verifying' | 'error'
 
-export function PaymentPreview({ order }: { order: Reservation }) {
+export function PaymentPreview({
+  receipt,
+  onCapture,
+}: {
+  receipt: Receipt
+  onCapture: (preview: GuestPreview) => void
+}) {
+  const { order } = receipt
   const [mock] = useState(() => paymentMock(order))
   const [method, setMethod] = useState<Method>('upi')
   const [state, setState] = useState<State>('idle')
@@ -77,6 +85,8 @@ export function PaymentPreview({ order }: { order: Reservation }) {
       if (session) {
         const outcome = await verify(mock.source, order, session, signal)
         if (!signal.aborted) {
+          if (!expired && outcome === 'confirmed')
+            onCapture(mock.openGuest(receipt))
           if (outcome === 'expired') setClosed(true)
           setState(
             expired && outcome === 'confirmed' ? 'reconciliation' : outcome,
