@@ -30,7 +30,7 @@ function text(value: unknown): value is string {
   return typeof value === 'string' && !!value.trim()
 }
 
-function slug(value: unknown): value is string {
+export function slug(value: unknown): value is string {
   return (
     text(value) &&
     value.length <= 160 &&

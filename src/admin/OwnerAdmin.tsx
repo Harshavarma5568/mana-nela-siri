@@ -18,6 +18,8 @@ import {
 import { decodeSession, type OwnerSession } from './session'
 import { previewAdapter, scenarios, type Scenario } from './fixtures'
 import Dashboard from './Dashboard'
+import { CatalogueManager } from './CatalogueManager'
+import { previewCatalogue } from './managementMock'
 import { Notice } from './components'
 import './owner.css'
 
@@ -36,6 +38,7 @@ const sections = [
 type Section = (typeof sections)[number][0]
 
 function Workspace({ empty, logout }: { empty: boolean; logout: () => void }) {
+  const [catalogue] = useState(() => previewCatalogue(empty))
   const [current, setCurrent] = useState<Section>('Dashboard')
   const [open, setOpen] = useState(false)
   const content = useRef<HTMLElement>(null)
@@ -100,12 +103,18 @@ function Workspace({ empty, logout }: { empty: boolean; logout: () => void }) {
           Owner <ChevronRight size={14} aria-hidden="true" />
           {current}
         </div>
-        {current !== 'Dashboard' ? (
+        {current === 'Products' || current === 'Categories' ? (
+          <CatalogueManager
+            key={current}
+            section={current}
+            client={catalogue}
+          />
+        ) : current !== 'Dashboard' ? (
           <>
             <h1>{current}</h1>
             <Notice
               title="Module unavailable"
-              description="This foundation includes dashboard access only."
+              description="This section is not available in the development preview."
               action="Back to dashboard"
               onAction={() => navigate('Dashboard')}
             />
