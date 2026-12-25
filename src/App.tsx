@@ -377,7 +377,7 @@ export default function App() {
         </aside>
       )}
 
-      {screen === 'home' && <Home shop={shop} inventory={inventory} onOpen={openProduct}/>}
+      {screen === 'home' && <Home shop={shop} items={products} inventory={inventory} onOpen={openProduct}/>}
 
       {screen === 'products' && <section className="collection-screen">
         <div className="showroom-heading">

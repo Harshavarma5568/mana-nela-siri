@@ -1,5 +1,15 @@
 # Frontend validation
 
+## Phase 3.1 read-only catalogue
+
+Set `VITE_COMMERCE_MODE=demo` for the existing local simulation. An unset mode keeps the existing demo default. For read-only browsing, set `VITE_COMMERCE_MODE=api` and `VITE_API_BASE_URL` to the confirmed public HTTP(S) origin without credentials, query, fragment or API path. Restart Vite or rebuild after configuration changes. Never put secrets in Vite variables.
+
+The client appends `/api/products` or `/api/products/:slug`. Confirm the frontend origin is allowed by the backend. Invalid configuration blocks browsing. A failed request never loads the demo store.
+
+Before release, verify list, search, detail, refresh, browser back, gallery, pack changes, empty results, 404, zero stock, missing images, offline retry and absence of checkout and admin controls. Check demo intro, catalogue, cart and guest checkout separately. Automated fixtures do not establish live API connectivity.
+
+Chrome verification on 2026-12-25 confirmed CORS from http://localhost:5174 to http://localhost:4001, an empty live catalogue, a missing product (404) and recovery after a simulated network failure. Populated browsing used browser fixtures only. **Pending** — repeat list, search, detail, gallery, price and stock checks against approved live products when available.
+
 Run from the repository root with Node 22.17 or newer in the Node 22 line.
 Use `npm ci` for a clean install from the root lockfile.
 

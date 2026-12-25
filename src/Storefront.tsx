@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ArrowRight, ImageOff } from 'lucide-react'
-import { demoProducts } from './demoCatalogue'
+import type { CatalogueProduct } from './catalogue'
 import type { Inventory } from './cart'
 import { formatINR } from './currency'
 import fields from './assets/fields.svg'
@@ -49,7 +49,7 @@ export function SocialLinks() {
 
 export function ProductImage({ src, alt }: { src: string; alt: string }) {
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
-  if (status === 'error')
+  if (!src || status === 'error')
     return (
       <span role="status" className="image-error">
         <ImageOff />
@@ -70,8 +70,8 @@ export function ProductImage({ src, alt }: { src: string; alt: string }) {
 }
 
 type GridProps = {
-  items: typeof demoProducts
-  inventory: Inventory
+  items: readonly CatalogueProduct[]
+  inventory?: Inventory
   onOpen: (id: string) => void
   featured?: boolean
 }
@@ -85,7 +85,10 @@ export function ProductGrid({
   return (
     <div className="product-grid">
       {items.map(p => {
-        const first = p.variants[0]
+        const first = inventory
+          ? p.variants[0]
+          : p.variants.find(v => v.available !== false)
+        const image = p.images[0]?.imageUrl ?? ''
         return (
           <button
             key={p.id}
@@ -95,13 +98,26 @@ export function ProductGrid({
             onClick={() => onOpen(p.id)}
           >
             <span className="collection-image-wrap">
-              <ProductImage src={p.image} alt="" />
+              <ProductImage key={image} src={image} alt="" />
             </span>
             <span className="collection-card-info">
               <strong>{p.name}</strong>
               <span>
-                <b>{formatINR(inventory[first.id].pricePaise)}</b> /{' '}
-                {first.packLabel} demo
+                {first ? (
+                  <>
+                    <b>
+                      {formatINR(
+                        inventory
+                          ? inventory[first.id].pricePaise
+                          : first.pricePaise,
+                      )}
+                    </b>{' '}
+                    / {first.packLabel}
+                    {inventory && ' demo'}
+                  </>
+                ) : (
+                  'Unavailable'
+                )}
               </span>
               <ArrowRight size={18} aria-hidden="true" />
             </span>
@@ -114,9 +130,10 @@ export function ProductGrid({
 
 export function Home({
   shop,
+  items,
   inventory,
   onOpen,
-}: { shop: () => void } & Pick<GridProps, 'inventory' | 'onOpen'>) {
+}: { shop: () => void } & GridProps) {
   return (
     <>
       <section className="hero">
@@ -130,8 +147,9 @@ export function Home({
             <em>Pure goodness.</em>
           </h1>
           <p>
-            Five traditional oils for the Indian kitchen, from sunflower and
-            groundnut to sesame.
+            {inventory
+              ? 'Five traditional oils for the Indian kitchen, from sunflower and groundnut to sesame.'
+              : 'Traditional oils for the Indian kitchen.'}
           </p>
           <div className="hero-buttons">
             <button className="primary-button" onClick={shop}>
@@ -146,10 +164,19 @@ export function Home({
           <img className="fields" src={fields} alt="" />
           <div className="bottles">
             {['groundnut-oil', 'sunflower-oil', 'sesame-oil'].map(slug => {
-              const oil = demoProducts.find(p => p.slug === slug)
+              const image = items.find(p => p.slug === slug)?.images[0]
+                ?.imageUrl
               return (
-                oil && (
-                  <img key={slug} src={oil.image} alt="" fetchPriority="high" />
+                image && (
+                  <img
+                    key={slug}
+                    src={image}
+                    alt=""
+                    fetchPriority="high"
+                    onError={event => {
+                      event.currentTarget.hidden = true
+                    }}
+                  />
                 )
               )
             })}
@@ -164,7 +191,7 @@ export function Home({
           </button>
         </div>
         <ProductGrid
-          items={demoProducts}
+          items={items}
           inventory={inventory}
           onOpen={onOpen}
           featured
