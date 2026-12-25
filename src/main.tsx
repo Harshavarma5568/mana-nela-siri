@@ -12,15 +12,48 @@ const config = commerceConfig(
   import.meta.env.VITE_API_BASE_URL,
 )
 
+const isOwner =
+  /^\/admin(?:\/|$)/.test(location.pathname) ||
+  location.pathname.startsWith(import.meta.env.BASE_URL + 'admin/') ||
+  location.pathname === import.meta.env.BASE_URL + 'admin'
+const OwnerAdmin =
+  import.meta.env.DEV && import.meta.env.VITE_OWNER_MODE === 'mock'
+    ? React.lazy(() => import('./admin/OwnerAdmin'))
+    : null
+if (isOwner) document.title = 'Owner workspace | MANA NELA SIRI'
+
+function OwnerRoute() {
+  if (!OwnerAdmin)
+    return (
+      <main style={{ padding: '10vh 8vw' }}>
+        <h1>Owner access unavailable</h1>
+        <p role="alert">
+          This workspace is locked until owner authentication is connected.
+        </p>
+        <a href={import.meta.env.BASE_URL}>Return to storefront</a>
+      </main>
+    )
+  return (
+    <React.Suspense fallback={<p role="status">Loading owner preview...</p>}>
+      <OwnerAdmin />
+    </React.Suspense>
+  )
+}
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    {config.mode === 'demo' ? (
-      <App />
-    ) : config.mode === 'api' ? (
-      <ApiStore origin={config.origin} />
+    {isOwner ? (
+      <OwnerRoute />
     ) : (
-      <p role="alert">Catalogue configuration unavailable.</p>
+      <>
+        {config.mode === 'demo' ? (
+          <App />
+        ) : config.mode === 'api' ? (
+          <ApiStore origin={config.origin} />
+        ) : (
+          <p role="alert">Catalogue configuration unavailable.</p>
+        )}
+        {shouldPlayIntro() && <CinematicIntro />}
+      </>
     )}
-    {shouldPlayIntro() && <CinematicIntro />}
   </React.StrictMode>,
 )

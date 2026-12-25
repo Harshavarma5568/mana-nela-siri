@@ -1,5 +1,13 @@
 # Frontend validation
 
+## Phase 3.7.1 owner dashboard
+
+Set VITE_OWNER_MODE=mock in the development process and open /admin or /mana-nela-siri/admin. All metrics are synthetic for one sample week. The preview starts an in-memory owner session for 15 minutes. Use Scenario to test empty, denied, expired and transient-error states. End preview clears access. Other sections are navigation placeholders only. The existing demo admin stays separate.
+
+Without the explicit development flag the route denies access. Verify the production build with the flag set and confirm the preview is absent. Vite development and preview servers rewrite /admin internally. The eventual host needs an equivalent HTML fallback preserving the requested path and current asset base.
+
+No owner credentials or tokens are collected. Before enabling production, agree the single-owner login, session and logout contracts in the API handoff, backend authorization per request, secure cookie and CSRF handling, server expiry, revocation, audit and dashboard definitions. Route checks are presentation only. Never authorize with client flags or browser storage.
+
 ## Phase 3.6 order and tracking preview
 
 Choose Capture confirmed in the simulated payment backend and check status. A second protected read must match the captured reservation, purchased variants, shipping and totals before confirmation. The bottle illustration never advances fulfilment. Check reduced motion and each of the six explicit fixture stages, pending, unavailable, error and retry. The sample consignment is inert. The [India Post site](https://www.indiapost.gov.in/) opens without sending order data or a consignment number.

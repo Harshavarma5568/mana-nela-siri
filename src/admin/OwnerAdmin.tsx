@@ -1,0 +1,227 @@
+import { useEffect, useRef, useState } from 'react'
+import {
+  LayoutDashboard,
+  Package,
+  Shapes,
+  Boxes,
+  ShoppingCart,
+  Truck,
+  Wallet,
+  Bell,
+  ChartColumn,
+  Settings,
+  LogOut,
+  Menu,
+  X,
+  ChevronRight,
+} from 'lucide-react'
+import { decodeSession, type OwnerSession } from './session'
+import { previewAdapter, scenarios, type Scenario } from './fixtures'
+import Dashboard from './Dashboard'
+import { Notice } from './components'
+import './owner.css'
+
+const sections = [
+  ['Dashboard', LayoutDashboard],
+  ['Products', Package],
+  ['Categories', Shapes],
+  ['Inventory', Boxes],
+  ['Orders', ShoppingCart],
+  ['Shipping', Truck],
+  ['Payments', Wallet],
+  ['Notifications', Bell],
+  ['Reports', ChartColumn],
+  ['Settings', Settings],
+] as const
+type Section = (typeof sections)[number][0]
+
+function Workspace({ empty, logout }: { empty: boolean; logout: () => void }) {
+  const [current, setCurrent] = useState<Section>('Dashboard')
+  const [open, setOpen] = useState(false)
+  const content = useRef<HTMLElement>(null)
+  const toggle = useRef<HTMLButtonElement>(null)
+  function navigate(label: Section) {
+    setCurrent(label)
+    setOpen(false)
+    content.current?.focus()
+    window.scrollTo(0, 0)
+  }
+  return (
+    <div className="oa-layout">
+      <a className="oa-skip" href="#owner-content">
+        Skip to workspace
+      </a>
+      <aside
+        onKeyDown={event => {
+          if (event.key === 'Escape' && open) {
+            setOpen(false)
+            toggle.current?.focus()
+          }
+        }}
+      >
+        <div className="oa-brand">
+          <img src={import.meta.env.BASE_URL + 'optimized/logo.webp'} alt="" />
+          <div>
+            Mana Nela Siri<small>Owner workspace</small>
+          </div>
+          <button
+            ref={toggle}
+            aria-label="Toggle navigation"
+            aria-expanded={open}
+            aria-controls="owner-nav"
+            onClick={() => setOpen(!open)}
+          >
+            {open ? <X /> : <Menu />}
+          </button>
+        </div>
+        <nav
+          id="owner-nav"
+          aria-label="Owner"
+          className={open ? 'oa-open' : ''}
+        >
+          {sections.map(([label, Icon]) => (
+            <button
+              key={label}
+              aria-current={current === label ? 'page' : undefined}
+              onClick={() => navigate(label)}
+            >
+              <Icon size={18} aria-hidden="true" />
+              {label}
+            </button>
+          ))}
+          <button className="oa-exit" onClick={logout}>
+            <LogOut size={18} aria-hidden="true" />
+            End preview
+          </button>
+        </nav>
+      </aside>
+      <main ref={content} tabIndex={-1} id="owner-content">
+        <div className="oa-crumb">
+          Owner <ChevronRight size={14} aria-hidden="true" />
+          {current}
+        </div>
+        {current !== 'Dashboard' ? (
+          <>
+            <h1>{current}</h1>
+            <Notice
+              title="Module unavailable"
+              description="This foundation includes dashboard access only."
+              action="Back to dashboard"
+              onAction={() => navigate('Dashboard')}
+            />
+          </>
+        ) : empty ? (
+          <>
+            <h1>Dashboard</h1>
+            <Notice
+              title="No activity yet"
+              description="No sample orders or inventory alerts for this period."
+            />
+          </>
+        ) : (
+          <Dashboard />
+        )}
+      </main>
+    </div>
+  )
+}
+
+type State = OwnerSession | { state: 'loading' | 'error' }
+function SessionGate({ scenario }: { scenario: Scenario }) {
+  const [adapter] = useState(() => previewAdapter(scenario))
+  const [session, setSession] = useState<State>({ state: 'loading' })
+  const [request, setRequest] = useState<{
+    action: 'session' | 'login' | 'logout'
+  }>({ action: 'session' })
+  function run(action: typeof request.action) {
+    setSession({ state: 'loading' })
+    setRequest({ action })
+  }
+  useEffect(() => {
+    const controller = new AbortController()
+    const { signal } = controller
+    adapter[request.action](signal)
+      .then(value => {
+        if (!signal.aborted) setSession(decodeSession(value))
+      })
+      .catch(() => {
+        if (!signal.aborted) setSession({ state: 'error' })
+      })
+    return () => controller.abort()
+  }, [adapter, request])
+  useEffect(() => {
+    if (session.state !== 'active') return
+    const expire = () => {
+      if (Date.now() >= session.expiresAt) setSession({ state: 'expired' })
+    }
+    const timer = setTimeout(
+      expire,
+      Math.max(0, session.expiresAt - Date.now()),
+    )
+    document.addEventListener('visibilitychange', expire)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange', expire)
+    }
+  }, [session])
+  switch (session.state) {
+    case 'loading':
+      return (
+        <Notice
+          title="Checking owner session…"
+          description="Loading the development preview."
+        />
+      )
+    case 'error':
+      return (
+        <Notice
+          error
+          title="Session check failed"
+          description="The dashboard is locked."
+          action="Retry"
+          onAction={() => run(request.action)}
+        />
+      )
+    case 'unauthorized':
+    case 'expired':
+      return (
+        <Notice
+          title={
+            session.state === 'expired'
+              ? 'Session expired'
+              : 'Owner access required'
+          }
+          description="Only a simulated owner session is available here."
+          action="Start owner preview"
+          onAction={() => run('login')}
+        />
+      )
+    case 'active':
+      return (
+        <Workspace empty={scenario === 'Empty'} logout={() => run('logout')} />
+      )
+  }
+}
+
+export default function OwnerAdmin() {
+  const [scenario, setScenario] = useState<Scenario>('Dashboard')
+  return (
+    <div className="owner-app">
+      <div className="oa-preview">
+        <strong>Development preview · Sample data only</strong>
+        <label>
+          Scenario
+          <select
+            value={scenario}
+            onChange={event => setScenario(event.target.value as Scenario)}
+          >
+            {scenarios.map(value => (
+              <option key={value}>{value}</option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <SessionGate key={scenario} scenario={scenario} />
+    </div>
+  )
+}
