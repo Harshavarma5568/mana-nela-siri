@@ -1,5 +1,18 @@
 # Frontend validation
 
+## Phase 3.5 payment preview
+
+Use the development guest preview and start a simulated reservation. The in-memory provider has no SDK, external payment URL, card input, payment network call or payment persistence. The QR icon is intentionally non-scannable. The copy action writes only a non-working payment.invalid URL with a random mock reference. No payment is sent. Closing the dialog discards all mock state.
+
+Exercise all four Checkout methods, dynamic QR and payment links. Select Lost initiation response before starting and retry. The same key must replay a single mock obligation. Change the mock backend scenario and check status. Pending, authorization, failed or cancelled results never confirm. Only a matching captured response with a confirmed order and clear reconciliation can show simulated confirmation. Check expiry and late capture separately. Never initiate another payment to resolve an uncertain result.
+
+### Before any Razorpay integration
+
+- Agree authenticated guest access and quote-bound reservations. The [API handoff](api-contract-handoff.md) still needs approved POST /api/payments/razorpay/order and POST /api/payments/razorpay/verify contracts, GET /api/orders/:orderNumber recovery, QR and link creation, expiry and cancellation contracts, and a signed POST /api/webhooks/razorpay receiver and reconciliation worker. Mock fields and status names are provisional. Browser callbacks may request verification only.
+- The backend must bind idempotency to an unpaid reservation, resolve its INR amount and order identity, verify signatures against server records, fetch capture status and deduplicate events before atomic fulfilment. Reconcile out-of-order events, expired stock holds, duplicate payments and late capture. See [Checkout integration](https://razorpay.com/docs/payments/payment-gateway/web-integration/standard/integration-steps/) and [webhooks](https://razorpay.com/docs/webhooks).
+- Confirm client merchant eligibility in Test Mode for UPI, cards, net banking, wallets, single-use fixed-amount QR and links. Disable EMI, COD, partial payments and unapproved methods. Configure capture policy, domains, signed webhook delivery and separate server-side credentials. Never ship secret keys. Check payment expiry against the five-minute hold. Razorpay documents a [15-minute link expiry constraint](https://razorpay.com/docs/api/payments/payment-links/create-standard/) in some cases. Keep incompatible channels disabled.
+- Run Test Mode end-to-end checks for interrupted retries, forged callbacks, authorization without capture, invalid signatures, webhook replay, concurrent submissions, reservation release, late settlement and recovery before seeking live approval. These checks cannot be established by this preview.
+
 ## Phase 3.4 guest checkout preview
 
 Use API mode with the development shipping mock below and a populated fixture catalogue. Select a simulated service, open the guest preview and use fictional details only. No OTP or payment is involved. Customer input and retry state live only in the modal. Closing it discards the attempt and requires a new quote. Production checkout remains disabled.

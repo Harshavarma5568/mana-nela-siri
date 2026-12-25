@@ -161,6 +161,23 @@
     font-size: 1rem;
     box-sizing: border-box;
   }
+  .guest-checkout .payment-preview {
+    display: grid;
+    min-width: 0;
+    gap: 12px;
+    border-top: 1px solid currentColor;
+    padding-top: 16px;
+  }
+  .guest-checkout .payment-preview select {
+    min-height: 44px;
+    width: 100%;
+    min-width: 0;
+    font-size: 1rem;
+  }
+  .guest-checkout .payment-preview code {
+    white-space: normal;
+    user-select: all;
+  }
   .guest-checkout button {
     min-height: 44px;
   }

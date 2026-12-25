@@ -186,13 +186,18 @@ export async function checkout(
     return invalid()
   if (review.totalPaise !== action.review.totalPaise)
     throw new Conflict('Total changed. Review your bag again.')
-  const remaining = timestamp(data.reservationExpiresAt) - serverTime
+  const expiresAt = timestamp(data.reservationExpiresAt)
+  const remaining = expiresAt - serverTime
   if (remaining > holdMs) return invalid()
   return {
     review,
     reservation: {
       orderId: text(data.orderId),
       orderNumber: text(data.orderNumber),
+      amountPaise: review.totalPaise,
+      currency: 'INR' as const,
+      serverTime,
+      expiresAt,
       remaining,
     },
   }

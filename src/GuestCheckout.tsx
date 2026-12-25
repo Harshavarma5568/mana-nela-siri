@@ -7,6 +7,8 @@ import {
   type Guest,
   type Review,
 } from './checkout'
+import { PaymentPreview } from './PaymentPreview'
+import type { Reservation } from './payment'
 import { mockCheckout } from './checkoutMock'
 import { formatINR } from './currency'
 import { services, type QuoteRequest } from './shipping'
@@ -18,34 +20,6 @@ const fields = [
   ['addressLine2', 'Address line 2 (optional)'],
   ['landmark', 'Landmark (optional)'],
 ] as const
-
-function Countdown({ until }: { until: number }) {
-  const [now, setNow] = useState(Date.now)
-  const seconds = Math.max(0, Math.ceil((until - now) / 1000))
-  const running = seconds > 0
-  useEffect(() => {
-    if (!running) return
-    const tick = () => setNow(previous => Math.max(previous, Date.now()))
-    const timer = setInterval(tick, 500)
-    document.addEventListener('visibilitychange', tick)
-    return () => {
-      clearInterval(timer)
-      document.removeEventListener('visibilitychange', tick)
-    }
-  }, [running])
-  return seconds ? (
-    <p>
-      Simulated hold remaining{' '}
-      <b role="timer">
-        {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}
-      </b>
-    </p>
-  ) : (
-    <p role="alert">
-      Simulated reservation expired. Return to your bag for a new quote.
-    </p>
-  )
-}
 
 export default function GuestCheckout({
   expired,
@@ -73,7 +47,8 @@ export default function GuestCheckout({
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState('')
   const [conflict, setConflict] = useState(false)
-  const [until, setUntil] = useState<number>()
+  const [reservation, setReservation] = useState<Reservation>()
+  const until = reservation?.until
   const { choice } = context
   useEffect(() => {
     const modal = dialog.current!
@@ -128,7 +103,10 @@ export default function GuestCheckout({
       )
       if (controller.signal.aborted) return
       if (response.reservation)
-        setUntil(started + response.reservation.remaining)
+        setReservation({
+          ...response.reservation,
+          until: started + response.reservation.remaining,
+        })
       else if (attempt.current?.body !== JSON.stringify(body))
         attempt.current = {
           body: JSON.stringify(body),
@@ -242,8 +220,8 @@ export default function GuestCheckout({
           </>
         )}
         {failure && !expired && <p role="alert">{failure}</p>}
-        {until ? (
-          <Countdown until={until} />
+        {reservation ? (
+          <PaymentPreview order={reservation} />
         ) : expired ? (
           <p role="alert">
             Shipping quote expired. Return to your bag to check delivery again.
