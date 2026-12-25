@@ -181,7 +181,7 @@ Phase 2.2 tooling is present. See [frontend validation](frontend-validation.md) 
 
 | Area | Owner | Current state and next verification |
 |---|---|---|
-| Brand and intro | Manikanta | Customer theme and product discovery updated. Chrome viewport and reduced-motion checks passed. Cinematic files remain local, untracked and separate. |
+| Brand and intro | Manikanta | Customer theme and product discovery updated. Chrome viewport and reduced-motion checks passed. Phase 2.7 uses muted Basava footage (2.3 s) and the original logo (0.7 s). See [validation notes](frontend-validation.md). |
 | Catalogue and cart | Manikanta | Variant selection, independent demo prices and [versioned migration](catalogue-contract.md) implemented. Verify real inventory against the API. |
 | Checkout and shipping | Both | Local online simulation only. Shipping payable, quote pending. Verify both quotes, weight boundaries, PIN restrictions and reservation expiry. |
 | Payments and orders | Both | Simulated payment and local order history. Test verification, duplicates, late events and reconciliation in Test Mode. |

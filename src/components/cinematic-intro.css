@@ -1,0 +1,84 @@
+.mns-cinematic-intro {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  background:
+    radial-gradient(
+      ellipse at center,
+      rgba(197, 161, 90, 0.25),
+      transparent 75%
+    ),
+    linear-gradient(145deg, #102f27, #061d19 72%);
+}
+
+.mns-cinematic-intro::backdrop {
+  background: transparent;
+}
+
+.mns-cinematic-intro video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.mns-cinematic-intro[data-phase='logo'] {
+  animation: mns-intro-curtain 200ms 500ms ease-in forwards;
+}
+
+.mns-cinematic-intro[data-phase='logo'] video {
+  visibility: hidden;
+}
+
+.mns-intro-brand-logo {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: min(48vmin, 190px);
+  aspect-ratio: 1;
+  object-fit: contain;
+  border-radius: 50%;
+  background: #f7e8cb;
+  box-shadow: 0 0 65px rgba(197, 161, 90, 0.25);
+  animation: mns-intro-logo-reveal 300ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.mns-cinematic-intro button {
+  position: absolute;
+  top: max(16px, env(safe-area-inset-top));
+  right: max(16px, env(safe-area-inset-right));
+  min-height: 44px;
+  padding: 0 20px;
+  border: 1px solid #d8b66d;
+  border-radius: 24px;
+  background: #102f27;
+  color: #fff;
+}
+
+.mns-cinematic-intro button:focus-visible {
+  outline: 3px solid white;
+  outline-offset: 3px;
+}
+
+@keyframes mns-intro-curtain {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes mns-intro-logo-reveal {
+  from {
+    opacity: 0;
+    transform: scale(0.78) rotate(-5deg);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) rotate(0);
+  }
+}

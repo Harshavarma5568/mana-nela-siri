@@ -17,7 +17,7 @@ It needs only repository read access and no database, backend secrets or deploym
 ## Boundaries
 
 - Babel parses TypeScript for ESLint because the available typescript-eslint parser excludes TypeScript 7. The compiler checks unresolved and unused names. ESLint 9 is deprecated. Upgrade ESLint and the Babel parser together once the Node baseline supports Babel 8 (22.18+ on Node 22).
-- App.tsx has pre-existing formatting differences. Prettier checks syntax-tree stability there without enforcing a full reformat. The untracked cinematic component is outside the style check. Revisit both when approving dedicated formatting work.
+- App.tsx has pre-existing formatting differences. Prettier checks syntax-tree stability there without enforcing a full reformat. Prettier covers the cinematic component and its CSS.
 - Tests cover INR formatting, invalid display values, stored rupee conversions and demo cart arithmetic. They do not exercise browser storage APIs, React rendering, accessibility, live inventory, shipping, payments or backend contracts. No coverage percentage is asserted.
 
 ## Phase 2.5 browser regression
@@ -40,3 +40,12 @@ The customer theme in `src/storefront.css` defines the palette, type, spacing, b
 Repeated the Phase 2.5 Chrome checks at 360, 390, 768, 1024 and 1440 CSS pixels. Also checked the heritage link, empty search recovery, mobile bag panel and admin access from the footer. No document overflow or console errors were observed in the final run. Sampled contrast ratios were 5.96 to 1 for the primary button and 5.55 to 1 for rust text on the paper background. These checks do not establish full accessibility compliance.
 
 Local screenshots are under dist/phase26/before and dist/phase26/after. They are ignored build-directory artifacts and can be replaced by a default build. Compare home, shop and detail PNGs at 390, 768 and 1440 pixels. Use a separate build output directory to keep local captures intact.
+
+## Phase 2.7 intro
+
+Test the production preview in a fresh browser tab at mobile and desktop widths. Measure from playback start. Expect 2.3 seconds of uncropped footage and 0.7 seconds of logo including the fade. Check Skip intro and Escape. Reload in the same tab and navigate through product, cart and checkout without a second video request. Test reduced motion, denied autoplay and a stalled start (500 ms cutoff). The storefront renders independently.
+
+Original untracked source SHA-256 before integration
+
+- CinematicIntro.tsx - 7D3E76F13D67291B5DEDAC3AAA925D1CB51306D4ECD599D757AE1253667B2215
+- cinematic-intro.css - 3F9E282B1767ED7E2D46C6D781AA465D3B6859AAFABE0F5A7DDADC47F5404BAB
