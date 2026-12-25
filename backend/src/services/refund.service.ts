@@ -91,6 +91,7 @@ function isPrismaCode(error: unknown, code: string): boolean {
  */
 export async function recordVerifiedGatewayRefund(
   gateway: VerifiedGatewayRefund,
+  expectedPaymentId?: string,
 ) {
   const gatewayCreatedAt = validateGatewayRefund(gateway);
   const incomingStatus = mapGatewayStatus(gateway.status);
@@ -117,6 +118,13 @@ export async function recordVerifiedGatewayRefund(
           throw new RefundServiceError(
             "Captured payment was not found for this refund.",
             "REFUND_CAPTURE_NOT_FOUND",
+          );
+        }
+
+        if (expectedPaymentId !== undefined && initialCapture.paymentId !== expectedPaymentId) {
+          throw new RefundServiceError(
+            "Refund capture does not belong to the expected payment.",
+            "REFUND_PAYMENT_OWNERSHIP_MISMATCH",
           );
         }
 

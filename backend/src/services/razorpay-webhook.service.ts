@@ -2,6 +2,7 @@
 import { Prisma } from "@prisma/client";
 import { env } from "../config/env.js";
 import { prisma } from "../config/prisma.js";
+import { resolveWebhookOwnership } from "./razorpay-webhook-ownership.js";
 
 export class RazorpayWebhookError extends Error {
   constructor(message: string) {
@@ -80,6 +81,8 @@ export async function receiveRazorpayWebhook(
     throw new RazorpayWebhookError("Webhook event type is missing.");
   }
 
+  // Persist uncertain deliveries in the same deduplicated retry queue.
+  const ownership = await resolveWebhookOwnership(eventType.trim(), payload);
   try {
     const event = await prisma.webhookEvent.create({
       data: {
@@ -87,7 +90,10 @@ export async function receiveRazorpayWebhook(
         providerEventId: eventId,
         eventType: eventType.trim(),
         payload: payload as Prisma.InputJsonValue,
-        processingStatus: "RECEIVED"
+        processingStatus: "RECEIVED",
+        processingError: ownership.status === "lookup_failed"
+          ? "Webhook ownership lookup failed."
+          : ownership.status === "unresolved" ? "Webhook ownership unresolved." : null
       },
       select: {
         id: true,
