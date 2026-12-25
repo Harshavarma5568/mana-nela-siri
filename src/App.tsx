@@ -1,19 +1,19 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   ArrowLeft, ArrowRight, ShoppingBag, Search, Plus, Minus,
-  Trash2, Package, LayoutDashboard, ShoppingCart,
-  Boxes, LogOut, CheckCircle2
+  Trash2, Package, ShoppingCart,
+  CheckCircle2
 } from 'lucide-react'
 
 import { DeliveryFields } from './DeliveryFields'
 import { deliveryErrors, emptyDelivery } from './delivery'
 import { restoreScreen, type Screen } from './navigation'
 import { Home, ProductGrid, ProductImage, SocialLinks } from './Storefront'
-import { bagSummary, canSupply, changeQuantity, resolveVariant, validSetting } from './cart'
+import { bagSummary, canSupply, changeQuantity, resolveVariant } from './cart'
 import { demoProducts as products, productById } from './demoCatalogue'
 import type { CartItem } from './commerce'
 import { loadStore, persistStore, syntheticInventory, type DemoStore, type Order } from './demoStore'
-import { formatINR, rupeesToPaise } from './currency'
+import { formatINR } from './currency'
 
 const shippingNote = 'Shipping is payable on every order. The shipping charge is pending.'
 
@@ -71,15 +71,10 @@ export default function App() {
   const [miniCartOpen, setMiniCartOpen] = useState(false)
   const [lastAdded, setLastAdded] = useState<CartItem | null>(null)
   const [search, setSearch] = useState('')
-  const [adminLogged, setAdminLogged] = useState(false)
-  const [adminPassword, setAdminPassword] = useState('')
   const [customer, setCustomer] = useState(emptyDelivery)
   const [attempted, setAttempted] = useState(false)
   const [lastOrder, setLastOrder] = useState<Order | null>(null)
   const [notice, setNotice] = useState('')
-  const [editing, setEditing] = useState<string | null>(null)
-  const [editPrice, setEditPrice] = useState('')
-  const [editStock, setEditStock] = useState('')
 
   const product = products.find(p => p.id === active) || products[0]
   const selected = product.variants.find(v => v.id === selection) ?? product.variants[0]
@@ -112,17 +107,16 @@ export default function App() {
   }, [product.id, screen])
 
   // Screen changes replace the focused control without a browser navigation.
-  const previousView = useRef({ screen, adminLogged })
+  const previousScreen = useRef(screen)
   useEffect(() => {
-    const previous = previousView.current
-    if (previous.screen === screen && previous.adminLogged === adminLogged) return
-    previousView.current = { screen, adminLogged }
+    if (previousScreen.current === screen) return
+    previousScreen.current = screen
     const heading = shell.current?.querySelector('h1')
     if (heading) {
       heading.tabIndex = -1
       heading.focus({ preventScroll: true })
     }
-  }, [screen, adminLogged])
+  }, [screen])
 
   useEffect(() => {
     if (!miniCartOpen) return
@@ -144,7 +138,7 @@ export default function App() {
     const titles: Record<Screen, string> = {
       home: 'The Richness of Our Soil', products: 'Our oils', detail: product.name,
       cart: 'Shopping bag', checkout: 'Demo checkout', success: 'Demo order saved',
-      orders: 'My demo orders', admin: 'Demo administration',
+      orders: 'My demo orders',
     }
     document.title = screen === 'home' ? 'MANA NELA SIRI | ' + titles.home : titles[screen] + ' | MANA NELA SIRI'
   }, [screen, product.name])
@@ -265,19 +259,6 @@ export default function App() {
     setScreen('success')
     window.scrollTo({ top: 0 })
   }
-  const updateStatus = (id: string, status: string) =>
-    save({ orders: orders.map(o => o.id === id ? { ...o, status } : o) })
-  const saveProduct = (id: string) => {
-    const pricePaise = rupeesToPaise(Number(editPrice))
-    const stock = Number(editStock)
-    if (!/^\d+(?:\.\d{1,2})?$/.test(editPrice) || !editStock.trim() || !validSetting(pricePaise, stock)) {
-      setNotice('Enter a positive INR price with up to two decimals and stock from 0 to 100.')
-      window.setTimeout(() => setNotice(''), 3500)
-      return
-    }
-    if (save({ inventory: { ...inventory, [id]: { pricePaise, stock } } })) setEditing(null)
-  }
-
   const openProduct = (id: string) => {
     setActive(id)
     setSelection('')
@@ -298,7 +279,6 @@ export default function App() {
     setSearch('')
     go('products')
   }
-  const admin = screen === 'admin'
   const header = (
     <header className="topbar">
       <button className="brand" onClick={() => go('home')}>
@@ -312,23 +292,21 @@ export default function App() {
       </nav>
       <div className="header-actions">
         <button className={`icon-action ${cartPulse ? 'cart-arrival' : ''}`} aria-label="Shopping cart" onClick={() => go('cart')}><ShoppingBag size={19}/><span>{cartCount}</span></button>
-        <button className="icon-action" onClick={() => go('admin')} aria-label="Admin"><LayoutDashboard size={19}/></button>
       </div>
     </header>
   )
 
-  const footer = !admin ? (
+  const footer = (
     <footer className="bottom-bar">
       <span>&copy; MANA NELA SIRI</span>
       <button onClick={shop}>Shop oils</button>
       <button onClick={() => go('orders')}>My orders</button>
-      <button onClick={() => go('admin')}>Admin</button>
       <SocialLinks />
     </footer>
-  ) : <footer className="bottom-bar"><span>© MANA NELA SIRI</span><span>THE RICHNESS OF OUR SOIL</span><button onClick={() => go('products')}>EXPLORE COLLECTION <ArrowRight size={14}/></button></footer>
+  )
 
   return (
-    <div className={admin ? "admin-theme" : "store-theme"}>
+    <div className="store-theme">
     <main className="app-shell" ref={shell} onKeyDown={event => {
       if (miniCartOpen && event.key === 'Escape') closeMiniCart()
     }}>
@@ -476,31 +454,6 @@ export default function App() {
           </div>
           <div><span>Demo subtotal</span><strong>{formatINR(o.totalPaise)}</strong><span>Demo status: {o.status}</span></div>
         </article>) : <div className="mns-empty"><Package size={38}/><h2>No orders yet</h2><button className="primary-button" onClick={() => go('products')}>Start shopping</button></div>}
-      </section>}
-
-      {screen === 'admin' && <section className="mns-page mns-admin">
-        {!adminLogged ? <div className="mns-login"><LayoutDashboard size={36}/><h1>Store <em>administration.</em></h1><p>Demonstration access only. Default password: <b>admin123</b></p><form onSubmit={e => {e.preventDefault();if(adminPassword==='admin123')setAdminLogged(true);else setNotice('Incorrect demo password')}}><label>Demo password<input type="password" value={adminPassword} onChange={e => setAdminPassword(e.target.value)} required/></label><button className="primary-button">Enter dashboard <ArrowRight size={16}/></button></form></div> : <>
-          <div className="mns-admin-head"><div><span className="eyebrow">STORE CONTROL CENTRE</span><h1>Admin <em>dashboard.</em></h1></div><button className="text-button" onClick={() => {setAdminLogged(false);setAdminPassword('')}}><LogOut size={16}/> Sign out</button></div>
-          <div className="mns-stats"><div><ShoppingBag/><span>Orders</span><strong>{orders.length}</strong></div><div><Boxes/><span>Products</span><strong>{products.length}</strong></div><div><LayoutDashboard/><span>Demo sales</span><strong>{formatINR(orders.reduce((s,o)=>s+o.totalPaise,0))}</strong></div></div>
-          <h2>Product & inventory</h2><p>Synthetic demo stock per pack. Prices in INR.</p>
-          <div className="mns-admin-products">{products.flatMap(p => p.variants.map(v => {
-            const { pricePaise, stock } = inventory[v.id]
-            return <div className="mns-admin-product" key={v.id}>
-              <img src={p.image} alt={p.name} loading="lazy" decoding="async"/>
-              <div><strong>{p.name}</strong><span>{formatINR(pricePaise)} / {v.packLabel} &middot; Stock {stock}</span></div>
-              {editing === v.id ? <div className="mns-edit">
-                <input aria-label="Demo price" type="number" min="0.01" step="0.01" value={editPrice} onChange={e => setEditPrice(e.target.value)}/>
-                <input aria-label="Stock quantity" type="number" min="0" max="100" value={editStock} onChange={e => setEditStock(e.target.value)}/>
-                <button onClick={() => saveProduct(v.id)}>Save</button><button onClick={() => setEditing(null)}>Cancel</button>
-              </div> : <button className="text-button" onClick={() => {
-                setEditing(v.id)
-                setEditPrice(String(pricePaise / 100))
-                setEditStock(String(stock))
-              }}>Edit price / stock</button>}
-            </div>
-          }))}</div>
-          <h2>Customer orders</h2>{orders.length ? orders.map(o=><article className="mns-order-card" key={o.id}><div><strong>{o.id} · {o.customer}</strong><span>{o.phone} · {o.address}</span><span>{o.items.map(i=>`${productById(i.productId)?.name || i.productId} (${i.pack}) × ${i.quantity}`).join(', ')}</span><span>{o.payment}</span></div><div><strong>{formatINR(o.totalPaise)}</strong><select aria-label={`Status for order ${o.id}`} value={o.status} onChange={e=>updateStatus(o.id,e.target.value)}><option>Placed</option><option>Confirmed</option><option>Packing</option><option>Dispatched</option><option>Delivered</option><option>Cancelled</option></select></div></article>) : <p>No demo orders have been placed yet.</p>}
-        </>}
       </section>}
 
       {footer}

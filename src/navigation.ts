@@ -6,7 +6,6 @@ const screens = [
   'checkout',
   'success',
   'orders',
-  'admin',
 ] as const
 export type Screen = (typeof screens)[number]
 

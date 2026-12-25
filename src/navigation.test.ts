@@ -11,3 +11,7 @@ it('avoids attributing a later confirmation to an earlier order', () => {
   expect(restoreScreen('detail', false)).toBe('detail')
   expect(restoreScreen('unknown', true)).toBe('home')
 })
+
+it('returns to home for legacy admin history entries', () => {
+  expect(restoreScreen('admin', true)).toBe('home')
+})
