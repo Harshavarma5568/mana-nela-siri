@@ -1,0 +1,57 @@
+.owner-app .stock-board {
+  & .oa-panel + .oa-panel {
+    margin-top: var(--oa-gap);
+  }
+  & .cm-filters {
+    grid-template-columns: 1.4fr repeat(3, 1fr);
+  }
+  & .stock-info {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  & table {
+    min-width: 930px;
+  }
+  & td,
+  & th {
+    vertical-align: middle;
+  }
+  & th:first-child {
+    width: 19%;
+  }
+  & td span[data-status='In stock'] {
+    color: var(--oa-green);
+    background: #e6f3ee;
+  }
+  & td span[data-status='Out of stock'] {
+    color: #8b352d;
+    background: #fce9e5;
+  }
+  & td span {
+    white-space: nowrap;
+  }
+  & small {
+    margin-top: 3px;
+    font-weight: 400;
+  }
+  & code {
+    display: inline-block;
+    max-width: 15ch;
+    font-size: 11px;
+    white-space: normal;
+  }
+  @media (max-width: 900px) {
+    & .cm-filters {
+      grid-template-columns: 1fr 1fr;
+    }
+  }
+  @media (max-width: 480px) {
+    & .cm-filters {
+      grid-template-columns: 1fr;
+    }
+  }
+}

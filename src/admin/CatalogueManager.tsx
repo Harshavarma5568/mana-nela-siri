@@ -12,6 +12,8 @@ import {
 } from './management'
 import type { Fault, PreviewCatalogue } from './managementMock'
 import './management.css'
+import { Inventory } from './InventoryBoard'
+import { InventoryEditor, type StockEditor } from './InventoryEditor'
 
 const pageSize = 8
 function Products({
@@ -183,11 +185,17 @@ function Products({
 export function CatalogueManager({
   section,
   client,
+  inventoryProduct,
+  manageVariants,
 }: {
-  section: 'Products' | 'Categories'
+  inventoryProduct: string
+  manageVariants: (id: string) => void
+  section: 'Products' | 'Categories' | 'Inventory'
   client: PreviewCatalogue
 }) {
   const [data, setData] = useState<Snapshot>()
+  const [selectedProduct, setSelectedProduct] = useState(inventoryProduct)
+  const [stockEditor, setStockEditor] = useState<StockEditor>()
   const [editor, setEditor] = useState<Editor>()
   const [fault, setFault] = useState<Fault>('Normal')
   const [busy, setBusy] = useState(false)
@@ -212,7 +220,7 @@ export function CatalogueManager({
       active.current?.abort()
     }
   }, [client])
-  async function run(command?: Command) {
+  async function run(command?: Command, manage = false) {
     if (active.current) return
     const controller = new AbortController()
     active.current = controller
@@ -229,6 +237,11 @@ export function CatalogueManager({
         controller.signal,
       )
       setData(result)
+      setStockEditor(undefined)
+      if (manage && command?.kind === 'product') {
+        const saved = result.products.find(p => p.slug === command.value.slug)
+        if (saved) manageVariants(saved.id)
+      }
       setEditor(undefined)
       setNotice(
         command
@@ -260,6 +273,11 @@ export function CatalogueManager({
       if (!controller.signal.aborted) setBusy(false)
     }
   }
+  function stock(next?: StockEditor) {
+    setProblem(undefined)
+    setNotice('')
+    setStockEditor(next)
+  }
   function edit(next?: Editor) {
     setProblem(undefined)
     setNotice('')
@@ -277,6 +295,7 @@ export function CatalogueManager({
     ) : (
       <p role="status">Loading catalogue…</p>
     )
+  const inventory = section === 'Inventory'
   const products = section === 'Products'
   const feedback = problem ? (
     <div role="alert">
@@ -287,7 +306,8 @@ export function CatalogueManager({
         </button>
       ) : (
         problem.retry &&
-        !editor && (
+        !editor &&
+        !stockEditor && (
           <button type="button" onClick={() => void run(problem.retry)}>
             Retry last request
           </button>
@@ -299,16 +319,29 @@ export function CatalogueManager({
     <div className="cm">
       <div className="oa-heading">
         <h1>{section}</h1>
-        <button
-          className="cm-primary"
-          disabled={busy || (products && !data.categories.length)}
-          onClick={() =>
-            edit(products ? { kind: 'product' } : { kind: 'category' })
-          }
-        >
-          <Plus size={16} aria-hidden="true" />
-          {products ? 'Add product' : 'Add category'}
-        </button>
+        {inventory ? (
+          <button
+            className="cm-primary"
+            disabled={busy || !data.products.some(p => p.status !== 'Archived')}
+            onClick={() =>
+              stock({ kind: 'variant', productId: selectedProduct })
+            }
+          >
+            <Plus size={16} aria-hidden="true" />
+            Add variant
+          </button>
+        ) : (
+          <button
+            className="cm-primary"
+            disabled={busy || (products && !data.categories.length)}
+            onClick={() =>
+              edit(products ? { kind: 'product' } : { kind: 'category' })
+            }
+          >
+            <Plus size={16} aria-hidden="true" />
+            {products ? 'Add product' : 'Add category'}
+          </button>
+        )}
       </div>
       <div className="cm-context">
         <p>
@@ -328,9 +361,16 @@ export function CatalogueManager({
           </select>
         </label>
       </div>
-      {!editor && feedback}
+      {!editor && !stockEditor && feedback}
       <p role="status">{busy ? 'Updating preview…' : notice}</p>
-      {products ? (
+      {inventory ? (
+        <Inventory
+          data={data}
+          product={selectedProduct}
+          setProduct={setSelectedProduct}
+          edit={stock}
+        />
+      ) : products ? (
         data.categories.length ? (
           <Products data={data} edit={edit} />
         ) : (
@@ -375,12 +415,23 @@ export function CatalogueManager({
           ))}
         </Panel>
       )}
+      {stockEditor && (
+        <InventoryEditor
+          editor={stockEditor}
+          products={data.products}
+          busy={busy}
+          retry={!!problem?.retry}
+          feedback={feedback}
+          close={() => stock()}
+          save={command => void run(command)}
+        />
+      )}
       {editor && (
         <CatalogueEditor
           data={data}
           editor={editor}
           close={() => edit()}
-          save={command => void run(command)}
+          save={(command, manage) => void run(command, manage)}
           retry={!!problem?.retry}
           busy={busy}
           feedback={feedback}

@@ -1,16 +1,24 @@
 # Frontend validation
 
+## Phase 3.7.3 owner inventory preview
+
+Open Inventory or choose Save and manage variants in a product form. All stock is synthetic, seeded from demo inventory and existing dashboard examples. No customer or live inventory data is read. Existing weights remain unknown and variants disabled in this preview until explicitly configured. Enter capacity in ml, measured packed weight including packaging in grams and each independent price in whole paise. New variants start at zero stock. The initial alert threshold is four available units, equivalent to the original below-five rule.
+
+Physical stock equals available plus reserved. The adapter accepts available as already net of holds. Adds and reductions use positive units. Corrections set a physical count including reservations. Check mandatory reasons, zero and low stock, duplicate SKUs, archive restrictions, revision conflicts and retry keys. The movement history belongs only to this owner preview and clears on refresh or session end.
+
+Before connecting GET /api/admin/inventory, variant writes or POST /api/admin/inventory/adjustments, agree stock semantics, version and idempotency contracts, authorization, measured weights, units and limits. Require atomic server-side reservation checks and immutable movements with actor, timestamp and before/after quantities. The local preview is not an audit system.
+
 ## Phase 3.7.2 owner catalogue preview
 
 Use the owner preview below. Products and Categories share an isolated in-memory catalogue until refresh, session end or a scenario change. Five copied demo oils start as drafts with the existing fifteen variant IDs. The Empty scenario starts without categories. Select Next save to simulate a conflict or transient failure. Review stale edits before discarding them and reloading. No data is sent to a server.
 
-New products require a name, unique slug and category. Preview publication additionally requires a visible category, description, image and alt text for every image. SEO fields are optional. Publication affects sample content only and never enables sales. Variant setup, packed weights and stock are deferred. Archive preserves identifiers and references. Hide unused categories instead of deleting them. Unpublish or reassign published products before hiding their category.
+New products require a name, unique slug and category. Preview publication additionally requires a visible category, description, image and alt text for every image. SEO fields are optional. Publication affects sample content only and never enables sales. Variant and stock previews remain separate from publication. Archive preserves identifiers and references. Hide unused categories instead of deleting them. Unpublish or reassign published products before hiding their category.
 
 Preview images stay in memory. JPEG, PNG and WebP files up to 5 MiB each require matching signatures and successful decoding. Agree upload limits and server-side validation, sanitization, owner authorization, immutable order snapshots, revision conflicts and publication rules before live integration.
 
 ## Phase 3.7.1 owner dashboard
 
-Set VITE_OWNER_MODE=mock in the development process and open /admin or /mana-nela-siri/admin. All metrics are synthetic for one sample week. The preview starts an in-memory owner session for 15 minutes. Use Scenario to test empty, denied, expired and transient-error states. End preview clears access. Sections outside Dashboard, Products and Categories are navigation placeholders only. The existing demo admin stays separate.
+Set VITE_OWNER_MODE=mock in the development process and open /admin or /mana-nela-siri/admin. All metrics are synthetic for one sample week. The preview starts an in-memory owner session for 15 minutes. Use Scenario to test empty, denied, expired and transient-error states. End preview clears access. Sections outside Dashboard, Products, Categories and Inventory are navigation placeholders only. The existing demo admin stays separate.
 
 Without the explicit development flag the route denies access. Verify the production build with the flag set and confirm the preview is absent. Vite development and preview servers rewrite /admin internally. The eventual host needs an equivalent HTML fallback preserving the requested path and current asset base.
 

@@ -14,7 +14,7 @@ export type Editor =
   | { kind: 'product'; product?: Product }
   | { kind: 'category'; category?: Category }
   | { kind: 'status'; product: Product; action: Lifecycle }
-type Submit = (command: Command) => void
+type Submit = (command: Command, manage?: boolean) => void
 export function MoveButtons({
   name,
   index,
@@ -264,18 +264,22 @@ export function CatalogueEditor({
               id: editor.category?.id,
               value: { ...identity, visible: fields.has('visible') },
             })
-          save({
-            kind: 'product',
-            id: editor.product?.id,
-            value: {
-              ...identity,
-              categoryId: field('category'),
-              description: field('description'),
-              seoTitle: field('seoTitle'),
-              seoDescription: field('seoDescription'),
-              images,
+          save(
+            {
+              kind: 'product',
+              id: editor.product?.id,
+              value: {
+                ...identity,
+                categoryId: field('category'),
+                description: field('description'),
+                seoTitle: field('seoTitle'),
+                seoDescription: field('seoDescription'),
+                images,
+              },
             },
-          })
+            event.nativeEvent instanceof SubmitEvent &&
+              event.nativeEvent.submitter?.getAttribute('value') === 'variants',
+          )
         }}
       >
         <small>Development preview · In memory only</small>
@@ -326,6 +330,11 @@ export function CatalogueEditor({
                   ? 'Retry save'
                   : submit}
           </button>
+          {editor.kind === 'product' && (
+            <button disabled={busy || reading} value="variants">
+              Save and manage variants
+            </button>
+          )}
         </footer>
       </form>
     </dialog>

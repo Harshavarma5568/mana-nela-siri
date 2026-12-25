@@ -1,3 +1,11 @@
+import { requireField, text, record } from './validation'
+export { InvalidEdit, Conflict } from './validation'
+import {
+  updateInventory,
+  validateInventory,
+  type InventoryData,
+  type InventoryCommand,
+} from './inventory'
 import type { CatalogueProduct } from '../catalogue'
 import { slug } from '../catalogueApi'
 
@@ -26,27 +34,18 @@ export type Product = Content & {
   variantIds: string[]
 }
 export type Snapshot = {
+  inventory: InventoryData
   revision: number
   products: Product[]
   categories: Category[]
 }
 export type Lifecycle = 'Publish' | 'Unpublish' | 'Republish' | 'Archive'
 export type Command =
+  | InventoryCommand
   | { kind: 'product'; id?: string; value: Content }
   | { kind: 'category'; id?: string; value: Omit<Category, 'id'> }
   | { kind: 'status'; id: string; action: Lifecycle }
   | { kind: 'move'; id: string; direction: -1 | 1 }
-export class InvalidEdit extends Error {}
-export class Conflict extends Error {}
-function requireField(ok: unknown, message: string): asserts ok {
-  if (!ok) throw new InvalidEdit(message)
-}
-function record(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === 'object' && !Array.isArray(value)
-}
-function text(v: unknown): v is string {
-  return typeof v === 'string' && !!v.trim()
-}
 function validateBase(row: unknown): asserts row is Record<string, unknown> & {
   id: string
   name: string
@@ -57,9 +56,6 @@ function validateBase(row: unknown): asserts row is Record<string, unknown> & {
     slug(row.slug),
     'Use a unique slug of up to 160 lowercase letters, numbers and single hyphens.',
   )
-}
-function unique(values: string[]) {
-  return new Set(values).size === values.length
 }
 function imageSource(src: unknown) {
   if (!text(src)) return false
@@ -99,7 +95,7 @@ export function validateSnapshot(value: unknown): asserts value is Snapshot {
   }
   const ids = new Set<string>(),
     slugs = new Set<string>(),
-    variants: string[] = []
+    variants = new Map<string, string>()
   for (const row of value.products as unknown[]) {
     validateBase(row)
     requireField(
@@ -122,7 +118,10 @@ export function validateSnapshot(value: unknown): asserts value is Snapshot {
         Array.isArray(row.images),
       'Invalid product data.',
     )
-    variants.push(...row.variantIds)
+    for (const id of row.variantIds as string[]) {
+      requireField(!variants.has(id), 'Duplicate variant reference.')
+      variants.set(id, row.id)
+    }
     const images = new Set<string>()
     for (const [index, image] of (row.images as unknown[]).entries()) {
       requireField(
@@ -152,7 +151,7 @@ export function validateSnapshot(value: unknown): asserts value is Snapshot {
       )
     }
   }
-  requireField(unique(variants), 'Duplicate variant reference.')
+  validateInventory(value.inventory, variants)
 }
 
 export function allowed(status: Status): Lifecycle[] {
@@ -171,7 +170,9 @@ export function applyEdit(current: Snapshot, command: Command): Snapshot {
   const next = structuredClone(current)
   next.revision++
   const { products, categories } = next
-  if (command.kind === 'category') {
+  if (command.kind === 'variant' || command.kind === 'adjust')
+    updateInventory(next, command)
+  else if (command.kind === 'category') {
     const index = categories.findIndex(c => c.id === command.id)
     const category = { ...command.value, id: command.id ?? crypto.randomUUID() }
     if (command.id === undefined) categories.push(category)

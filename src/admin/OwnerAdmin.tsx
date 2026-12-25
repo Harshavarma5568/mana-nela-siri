@@ -39,11 +39,13 @@ type Section = (typeof sections)[number][0]
 
 function Workspace({ empty, logout }: { empty: boolean; logout: () => void }) {
   const [catalogue] = useState(() => previewCatalogue(empty))
+  const [inventoryProduct, setInventoryProduct] = useState('')
   const [current, setCurrent] = useState<Section>('Dashboard')
   const [open, setOpen] = useState(false)
   const content = useRef<HTMLElement>(null)
   const toggle = useRef<HTMLButtonElement>(null)
-  function navigate(label: Section) {
+  function navigate(label: Section, productId = '') {
+    setInventoryProduct(productId)
     setCurrent(label)
     setOpen(false)
     content.current?.focus()
@@ -103,9 +105,13 @@ function Workspace({ empty, logout }: { empty: boolean; logout: () => void }) {
           Owner <ChevronRight size={14} aria-hidden="true" />
           {current}
         </div>
-        {current === 'Products' || current === 'Categories' ? (
+        {current === 'Products' ||
+        current === 'Categories' ||
+        current === 'Inventory' ? (
           <CatalogueManager
-            key={current}
+            key={current + inventoryProduct}
+            inventoryProduct={inventoryProduct}
+            manageVariants={id => navigate('Inventory', id)}
             section={current}
             client={catalogue}
           />
@@ -128,7 +134,7 @@ function Workspace({ empty, logout }: { empty: boolean; logout: () => void }) {
             />
           </>
         ) : (
-          <Dashboard />
+          <Dashboard alerts={catalogue.alerts()} />
         )}
       </main>
     </div>

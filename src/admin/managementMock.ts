@@ -1,3 +1,6 @@
+import { syntheticInventory } from '../demoStore'
+import { lowStockFixtures } from './fixtures'
+import { stockLabel, defaultThreshold } from './inventory'
 import { demoProducts } from '../demoCatalogue'
 import {
   applyEdit,
@@ -52,7 +55,31 @@ export function previewCatalogue(empty = false) {
           seoDescription: '',
         }
       })
+  const synthetic = syntheticInventory()
+  const rows = empty
+    ? []
+    : demoProducts.flatMap(product =>
+        product.variants.map(v => {
+          // Existing dashboard fixtures override only the matching synthetic demo counts.
+          const available = lowStockFixtures.get(v.id) ?? synthetic[v.id].stock
+          return {
+            id: v.id,
+            productId: product.id,
+            sku: v.sku,
+            packLabel: v.packLabel,
+            capacityMl: v.capacityMl,
+            packedWeightGrams: v.packedWeightGrams,
+            pricePaise: v.pricePaise,
+            active: false,
+            threshold: defaultThreshold,
+            physical: available,
+            available,
+            reserved: 0,
+          }
+        }),
+      )
   let data: Snapshot = {
+    inventory: { rows, movements: [] },
     revision: 0,
     categories: [...categories.values()],
     products,
@@ -70,6 +97,23 @@ export function previewCatalogue(empty = false) {
         fault = 'Normal'
         data = { ...data, revision: data.revision + 1 }
       }
+      const { command } = change
+      if (command.kind === 'adjust') {
+        const previous = data.inventory.movements.find(
+          m => m.key === command.key,
+        )
+        if (previous) {
+          if (
+            previous.variantId !== command.variantId ||
+            previous.reason !== command.reason.trim() ||
+            previous.operation !== command.operation ||
+            previous.units !== command.units ||
+            change.revision + 1 !== data.revision
+          )
+            return { status: 409 }
+          return { status: 200, data: structuredClone(data) }
+        }
+      }
       if (change.revision !== data.revision) return { status: 409 }
       data = structuredClone(applyEdit(data, change.command))
     }
@@ -77,6 +121,25 @@ export function previewCatalogue(empty = false) {
   })
   return {
     request,
+    alerts() {
+      return data.inventory.rows
+        .filter(row => stockLabel(row) !== 'In stock')
+        .flatMap(row => {
+          const p = data.products.find(product => product.id === row.productId)
+          return p && p.status !== 'Archived'
+            ? [
+                {
+                  id: row.id,
+                  oil: p.name,
+                  pack: row.packLabel,
+                  image: p.images[0]?.imageUrl,
+                  left: row.available,
+                },
+              ]
+            : []
+        })
+        .sort((a, b) => a.left - b.left)
+    },
     simulate(value: Fault) {
       fault = value
     },

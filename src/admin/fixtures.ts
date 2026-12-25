@@ -63,11 +63,11 @@ export const fulfilment = [
   { label: 'In transit', count: 10, color: '#489581' },
   { label: 'Delivered', count: 41, color: '#104d40' },
 ]
-export const alerts = [
-  { oil: 'Sesame oil', pack: '1 L', left: 2, image: 'sesame-oil' },
-  { oil: 'Groundnut oil', pack: '1 L', left: 3, image: 'pure-peanut-oil' },
-  { oil: 'Sunflower oil', pack: '1 L', left: 4, image: 'sunflower-oil' },
-]
+export const lowStockFixtures = new Map([
+  ['demo-sesame-oil-1l', 2],
+  ['demo-groundnut-oil-1l', 3],
+  ['demo-sunflower-oil-1l', 4],
+])
 export const recent = [
   { id: 'S-1074', time: '16:42', paise: 125000, status: 'Awaiting packing' },
   { id: 'S-1073', time: '15:08', paise: 68000, status: 'Packing' },

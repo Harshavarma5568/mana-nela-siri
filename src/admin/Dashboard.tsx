@@ -7,7 +7,8 @@ import {
   PackageOpen,
 } from 'lucide-react'
 import { formatINR } from '../currency'
-import { alerts, fulfilment, recent, sales } from './fixtures'
+import type { PreviewCatalogue } from './managementMock'
+import { fulfilment, recent, sales } from './fixtures'
 import { Metric, Panel } from './components'
 
 function SalesChart() {
@@ -112,7 +113,11 @@ function Fulfilment({ count }: { count: number }) {
   )
 }
 
-export default function Dashboard() {
+export default function Dashboard({
+  alerts,
+}: {
+  alerts: ReturnType<PreviewCatalogue['alerts']>
+}) {
   const revenue = sales.reduce((sum, s) => sum + s.paise, 0)
   const orders = sales.reduce((sum, s) => sum + s.orders, 0)
   const delivered = fulfilment.find(s => s.label === 'Delivered')!.count
@@ -148,7 +153,7 @@ export default function Dashboard() {
           icon={PackageOpen}
           label="Low stock"
           value={alerts.length}
-          note="Packs below 5 units"
+          note="At threshold or sold out"
         />
       </div>
       <div className="oa-panels">
@@ -180,17 +185,10 @@ export default function Dashboard() {
         </Panel>
         <Panel title="Low-stock alerts" aside="Available units">
           <ul className="oa-stock">
+            {!alerts.length && <li>No stock alerts.</li>}
             {alerts.map(item => (
-              <li key={item.oil}>
-                <img
-                  alt=""
-                  src={
-                    import.meta.env.BASE_URL +
-                    'optimized/' +
-                    item.image +
-                    '.webp'
-                  }
-                />
+              <li key={item.id}>
+                {item.image && <img alt="" src={item.image} />}
                 <span>
                   {item.oil}
                   <small>{item.pack}</small>
