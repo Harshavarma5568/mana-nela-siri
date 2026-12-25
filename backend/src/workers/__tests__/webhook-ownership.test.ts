@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { Prisma } from "@prisma/client";
 
 const calls: string[] = [];
+let verifiedBody = "";
 let mapped = false;
 let captured = false;
 let unavailable = false;
@@ -55,7 +56,10 @@ function replace(path: string, namedExports: Record<string, unknown>) {
 replace("config/prisma", { prisma });
 replace("config/env", { env: { RAZORPAY_WEBHOOK_SECRET: "mock" } });
 mock.module("razorpay", { defaultExport: {
-  validateWebhookSignature: (_: string, signature: string) => signature === "valid",
+  validateWebhookSignature: (body: string, signature: string) => {
+    verifiedBody = body;
+    return signature === "valid";
+  },
 } });
 replace("config/razorpay", { razorpayConfigured: true, razorpay: {
   payments: {
@@ -78,11 +82,63 @@ function receive(event = "payment.captured", signature = "valid") {
 }
 const run = () => processRazorpayWebhookEvent("event");
 test.beforeEach(() => {
+  verifiedBody = "";
   transactionOwner = "local";
   includeRefund = false;
   mapped = captured = unavailable = false;
   stored = undefined;
   calls.length = 0;
+});
+for (const event of ["payment.captured", "payment.failed", "refund.created", "refund.processed", "refund.failed"]) {
+  test(`${event} verifies original bytes and persists only lookup identifiers`, async () => {
+    const isRefund = event.startsWith("refund.");
+    const kind = isRefund ? "refund" : "payment";
+    const details = { email: "private@example.test", contact: "+123456789", notes: { secret: "private" } };
+    const entity = { ...(isRefund ? refund : payment), ...details };
+    const raw = JSON.stringify({ event, ...details, payload: {
+      [kind]: { entity, ...details }, customer: { entity: details },
+    } }, null, 2);
+    await receiveRazorpayWebhook(Buffer.from(raw), "valid", "delivery");
+    assert.equal(verifiedBody, raw);
+    const identifiers = isRefund ? { id: refund.id, payment_id: payment.id }
+      : { id: payment.id, order_id: payment.order_id };
+    assert.deepEqual(stored.payload, { payload: { [kind]: { entity: identifiers } } });
+    assert.equal(JSON.stringify(stored).includes("private"), false);
+    await assert.rejects(run(), { code: "OWNERSHIP_UNRESOLVED" });
+    mapped = captured = true;
+    assert.equal((await run()).outcome, "PROCESSED");
+    assert.ok(calls.includes(isRefund ? "refund" : "allocate"));
+  });
+}
+test("unsupported events retain only delivery metadata", async () => {
+  await receive("order.paid");
+  assert.deepEqual(stored.payload, {});
+  assert.equal((await run()).outcome, "IGNORED");
+  assert.deepEqual(calls, []);
+});
+test("invalid identifiers never reach lookup or persistence", async () => {
+  for (const value of [12, {}, ["pay_test"], "", "pay_", "pay_x@example.test", "pay_" + "a".repeat(252)]) {
+    const body = { event: "payment.captured", payload: { payment: { entity: { ...payment, id: value } } } };
+    await assert.rejects(receiveRazorpayWebhook(Buffer.from(JSON.stringify(body)), "valid", "delivery"), /identifier/);
+  }
+  for (const entity of [{ ...refund, payment_id: 42 }, { ...refund, id: "pay_wrong" }]) {
+    const body = { event: "refund.created", payload: { refund: { entity } } };
+    await assert.rejects(receiveRazorpayWebhook(Buffer.from(JSON.stringify(body)), "valid", "delivery"), /identifier/);
+  }
+  await assert.rejects(receiveRazorpayWebhook(Buffer.from("{}"), "valid", "x".repeat(256)), /event ID/);
+  assert.equal(stored, undefined);
+  assert.deepEqual(calls, []);
+});
+test("legacy full envelopes remain processable", async () => {
+  mapped = captured = true;
+  for (const [eventType, payload] of [
+    ["payment.captured", { payment: { entity: payment } }],
+    ["refund.processed", { refund: { entity: refund } }],
+  ]) {
+    stored = { provider: "RAZORPAY", eventType, payload: { event: eventType, payload } };
+    assert.equal((await run()).outcome, "PROCESSED");
+  }
+  assert.ok(calls.includes("allocate") && calls.includes("refund"));
 });
 test("invalid signature precedes lookup and storage", async () => {
   await assert.rejects(receive(undefined, "invalid"), /signature verification failed/);

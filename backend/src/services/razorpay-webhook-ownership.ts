@@ -16,15 +16,42 @@ export function webhookEntity(body: unknown, key: "payment" | "refund") {
   return object(object(payload?.[key])?.entity);
 }
 
+function eventKind(eventType: string) {
+  if (eventType === "payment.captured" || eventType === "payment.failed") return "payment";
+  if (["refund.created", "refund.processed", "refund.failed"].includes(eventType)) return "refund";
+}
+
+// Rebuild only the worker's lookup keys. Never copy a provider object.
+export function minimizeWebhookPayload(eventType: string, body: unknown) {
+  const kind = eventKind(eventType);
+  if (!kind) return {};
+  const source = webhookEntity(body, kind);
+  const entity: Record<string, string> = {};
+  const fields = kind === "payment"
+    ? { id: "pay_", order_id: "order_" }
+    : { id: "rfnd_", payment_id: "pay_", order_id: "order_" };
+  for (const [field, prefix] of Object.entries(fields)) {
+    const value = source?.[field];
+    if (value == null) continue;
+    if (typeof value !== "string" || value.length > 255 ||
+        !value.startsWith(prefix) || !/^[A-Za-z0-9]+$/.test(value.slice(prefix.length))) {
+      return null;
+    }
+    entity[field] = value;
+  }
+  return { payload: { [kind]: { entity } } };
+}
+
 // A missing mapping can be a race with order creation or capture recording.
 // Only unsupported event types may bypass the retry path.
 export async function resolveWebhookOwnership(eventType: string, body: unknown) {
-  const payment = eventType === "payment.captured" || eventType === "payment.failed";
-  if (!payment && !["refund.created", "refund.processed", "refund.failed"].includes(eventType)) {
+  const kind = eventKind(eventType);
+  if (!kind) {
     return { status: "unsupported" } as const;
   }
 
-  const entity = webhookEntity(body, payment ? "payment" : "refund");
+  const payment = kind === "payment";
+  const entity = webhookEntity(body, kind);
   const gatewayPaymentId = identifier(payment ? entity?.id : entity?.payment_id);
   const gatewayOrderId = identifier(entity?.order_id);
   const unresolved = { status: "unresolved" } as const;

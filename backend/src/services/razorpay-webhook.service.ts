@@ -2,7 +2,7 @@
 import { Prisma } from "@prisma/client";
 import { env } from "../config/env.js";
 import { prisma } from "../config/prisma.js";
-import { resolveWebhookOwnership } from "./razorpay-webhook-ownership.js";
+import { minimizeWebhookPayload, resolveWebhookOwnership } from "./razorpay-webhook-ownership.js";
 
 export class RazorpayWebhookError extends Error {
   constructor(message: string) {
@@ -37,9 +37,9 @@ export async function receiveRazorpayWebhook(
     throw new RazorpayWebhookError("Webhook signature is missing.");
   }
 
-  const eventId = providerEventId?.trim();
+  const eventId = providerEventId;
 
-  if (!eventId || eventId.length > 255) {
+  if (typeof eventId !== "string" || !/^[A-Za-z0-9_-]{1,255}$/.test(eventId)) {
     throw new RazorpayWebhookError("Webhook event ID is invalid.");
   }
 
@@ -77,19 +77,24 @@ export async function receiveRazorpayWebhook(
 
   const eventType = (payload as Record<string, unknown>).event;
 
-  if (typeof eventType !== "string" || !eventType.trim()) {
-    throw new RazorpayWebhookError("Webhook event type is missing.");
+  if (typeof eventType !== "string" || !/^[a-z][a-z0-9_.-]{0,254}$/.test(eventType)) {
+    throw new RazorpayWebhookError("Webhook event type is invalid.");
+  }
+
+  const minimized = minimizeWebhookPayload(eventType, payload);
+  if (!minimized) {
+    throw new RazorpayWebhookError("Webhook entity identifier is invalid.");
   }
 
   // Persist uncertain deliveries in the same deduplicated retry queue.
-  const ownership = await resolveWebhookOwnership(eventType.trim(), payload);
+  const ownership = await resolveWebhookOwnership(eventType, minimized);
   try {
     const event = await prisma.webhookEvent.create({
       data: {
         provider: "RAZORPAY",
         providerEventId: eventId,
-        eventType: eventType.trim(),
-        payload: payload as Prisma.InputJsonValue,
+        eventType,
+        payload: minimized,
         processingStatus: "RECEIVED",
         processingError: ownership.status === "lookup_failed"
           ? "Webhook ownership lookup failed."
