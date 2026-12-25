@@ -149,7 +149,13 @@ function CatalogueView({
     )
   if (bag && typeof result !== 'string')
     return (
-      <ApiBag cart={cart} products={result} refresh={setResult} shop={shop} />
+      <ApiBag
+        origin={origin}
+        cart={cart}
+        products={result}
+        refresh={setResult}
+        shop={shop}
+      />
     )
   if (typeof result === 'string' || !result.length)
     return (

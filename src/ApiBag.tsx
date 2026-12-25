@@ -7,11 +7,13 @@ import { formatINR } from './currency'
 import { ProductImage } from './Storefront'
 
 export function ApiBag({
+  origin,
   cart,
   products,
   refresh,
   shop,
 }: {
+  origin: string
   cart: ApiCart
   products: readonly CatalogueProduct[]
   refresh: (items: readonly CatalogueProduct[]) => void
@@ -113,6 +115,8 @@ export function ApiBag({
                 : formatINR(subtotalPaise)}
             </strong>
             <Shipping
+              origin={origin}
+              prices={rows.map(row => row.variant?.pricePaise ?? 0)}
               items={cart.lines.map(({ productVariantId, quantity }) => ({
                 productVariantId,
                 quantity,
@@ -120,9 +124,6 @@ export function ApiBag({
               subtotal={subtotalPaise}
               blocked={cart.blocked || rows.some(row => row.amount === null)}
             />
-            <button disabled className="primary-button">
-              Checkout unavailable
-            </button>
           </div>
         </>
       )}

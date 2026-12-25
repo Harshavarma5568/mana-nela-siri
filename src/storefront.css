@@ -130,6 +130,44 @@
   .icon-action {
     min-width: 44px;
   }
+  .guest-checkout {
+    width: min(92vw, 560px);
+    max-height: 90dvh;
+    margin: auto;
+    padding: clamp(16px, 4vw, 30px);
+    overflow: auto;
+    overscroll-behavior: contain;
+    overflow-wrap: anywhere;
+    box-sizing: border-box;
+    border: 0;
+    border-radius: var(--radius);
+    background: var(--paper);
+    color: var(--ink);
+  }
+  .guest-checkout::backdrop {
+    background: rgb(20 32 22 / 55%);
+  }
+  .guest-checkout h2 {
+    font-size: 1.5rem;
+    margin-block: 12px;
+  }
+  .guest-checkout .mns-form label {
+    display: grid;
+    align-items: stretch;
+  }
+  .guest-checkout .mns-form input {
+    min-height: 44px;
+    min-width: 0;
+    font-size: 1rem;
+    box-sizing: border-box;
+  }
+  .guest-checkout button {
+    min-height: 44px;
+  }
+  .guest-checkout p {
+    margin-block: 8px;
+    line-height: 1.5;
+  }
   .mns-summary > .bag-shipping {
     display: grid;
     gap: 12px;

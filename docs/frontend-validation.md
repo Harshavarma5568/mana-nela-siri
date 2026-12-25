@@ -1,5 +1,13 @@
 # Frontend validation
 
+## Phase 3.4 guest checkout preview
+
+Use API mode with the development shipping mock below and a populated fixture catalogue. Select a simulated service, open the guest preview and use fictional details only. No OTP or payment is involved. Customer input and retry state live only in the modal. Closing it discards the attempt and requires a new quote. Production checkout remains disabled.
+
+The provisional in-memory review and reservation source rechecks catalogue GET data and simulated shipping. No customer details leave the browser. Review uses validated INR line amounts, shipping, tax and total from the mock. Verify unchanged retries reuse one key, edits require review, conflicts require a bag refresh and the simulated hold expires independently of the quote. A replay returns the original expiry with updated server time.
+
+Live integration requires an approved review contract, quote-bound checkout with idempotent retries, verified server time and status values, actual five-minute reservation release, concurrency tests and guest access controls. No real reservation or release is tested here.
+
 ## Phase 3.3 shipping foundation
 
 In API mode the bag validates delivery PINs locally. Production has no quote transport and checkout stays disabled. The existing single-fee PIN route cannot confirm serviceability. Set VITE_SHIPPING_MODE=mock only in development and restart Vite for a labeled in-memory simulation. No PIN or quote is persisted. Change the PIN or quantities during a check, retry, switch services and wait one minute for expiry. Check unavailable services and malformed responses with fixtures.

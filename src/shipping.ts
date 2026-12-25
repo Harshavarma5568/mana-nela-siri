@@ -18,6 +18,7 @@ type Option = { serviceId: Service } & (
       expiresAt: number
     }
 )
+export type ShippingChoice = Extract<Option, { available: true }>
 export type Quote = { options: Option[]; serverTime: number }
 export type QuoteSource = (
   request: QuoteRequest,
@@ -30,7 +31,7 @@ function invalid(): never {
 function record(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
-function timestamp(value: unknown) {
+export function timestamp(value: unknown) {
   if (
     typeof value !== 'string' ||
     !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z$/.test(value)

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { formatINR } from './currency'
 import { validPin } from './delivery'
 import {
@@ -7,12 +7,17 @@ import {
   services,
   type Quote,
   type QuoteRequest,
+  type ShippingChoice,
 } from './shipping'
 
 const preview =
   import.meta.env.DEV && import.meta.env.VITE_SHIPPING_MODE === 'mock'
 
+const GuestCheckout = preview ? lazy(() => import('./GuestCheckout')) : null
+type BagContext = { origin: string; prices: number[] }
 export function Shipping({
+  origin,
+  prices,
   items,
   subtotal,
   blocked,
@@ -20,7 +25,7 @@ export function Shipping({
   items: QuoteRequest['items']
   subtotal: number | null
   blocked: boolean
-}) {
+} & BagContext) {
   const [pin, setPin] = useState('')
   const valid = validPin(pin)
   return (
@@ -46,12 +51,19 @@ export function Shipping({
         </p>
       ) : valid ? (
         <QuotePanel
-          key={JSON.stringify([pin, items, subtotal])}
+          origin={origin}
+          prices={prices}
+          key={JSON.stringify([pin, items, prices])}
           request={{ pincode: pin, items }}
           subtotal={subtotal}
         />
       ) : (
         <p>Enter a PIN to preview simulated delivery options.</p>
+      )}
+      {(!preview || blocked || !valid || subtotal === null) && (
+        <button disabled className="primary-button">
+          Checkout unavailable
+        </button>
       )}
     </section>
   )
@@ -59,12 +71,16 @@ export function Shipping({
 
 type State = 'idle' | 'loading' | 'error' | 'expired' | Quote
 function QuotePanel({
+  origin,
+  prices,
   request,
   subtotal,
 }: {
   request: QuoteRequest
   subtotal: number
-}) {
+} & BagContext) {
+  const [guest, setGuest] = useState<ShippingChoice>()
+  const [expires, setExpires] = useState(0)
   const [state, setState] = useState<State>('idle')
   const [selection, setSelection] = useState('')
   const [attempt, setAttempt] = useState(0)
@@ -105,6 +121,7 @@ function QuotePanel({
         const quote = await requestQuote(mockQuote, snapshot, signal)
         if (signal.aborted) return
         deadline = quoteLifetime(quote)
+        setExpires(start + deadline)
         setState(quote)
         checkExpiry()
       } catch {
@@ -180,6 +197,29 @@ function QuotePanel({
             ? 'Checking...'
             : 'Retry'}
       </button>
+      <button
+        type="button"
+        className="primary-button"
+        disabled={!selected?.available || !Number.isSafeInteger(total)}
+        onClick={() => selected?.available && setGuest(selected)}
+      >
+        Preview guest checkout
+      </button>
+      {guest && GuestCheckout && (
+        <Suspense fallback={<p role="status">Opening preview...</p>}>
+          <GuestCheckout
+            expired={state === 'expired'}
+            request={snapshot}
+            context={{ origin, prices, choice: guest, deadline: expires }}
+            close={() => {
+              setGuest(undefined)
+              setSelection('')
+              setState('idle')
+              setAttempt(0)
+            }}
+          />
+        </Suspense>
+      )}
     </>
   )
 }

@@ -1,0 +1,199 @@
+import { validPin, validMobile } from './delivery'
+import { maxLines, maxUnits } from './apiCart'
+import { timestamp, type QuoteRequest, type ShippingChoice } from './shipping'
+
+export type Guest = {
+  customerName: string
+  customerMobile: string
+  addressLine1: string
+  addressLine2?: string
+  landmark?: string
+}
+export function guestErrors(guest: Guest) {
+  const errors: Partial<Record<keyof Guest, string>> = {}
+  const name = guest.customerName.trim()
+  if (
+    name.length < 2 ||
+    name.length > 100 ||
+    !/^\p{L}[\p{L}\p{M} .'\u2019-]*$/u.test(name)
+  )
+    errors.customerName = 'Enter a name of 2 to 100 characters using letters.'
+  if (!validMobile(guest.customerMobile))
+    errors.customerMobile = 'Enter 10 digits starting with 6 to 9.'
+  const address = guest.addressLine1.trim()
+  if (
+    address.length < 5 ||
+    address.length > 200 ||
+    !/[\p{L}\p{N}]/u.test(address)
+  )
+    errors.addressLine1 = 'Enter a complete address of 5 to 200 characters.'
+  if ((guest.addressLine2?.length ?? 0) > 200)
+    errors.addressLine2 = 'Use up to 200 characters.'
+  if ((guest.landmark?.length ?? 0) > 120)
+    errors.landmark = 'Use up to 120 characters.'
+  return errors
+}
+
+export type CheckoutRequest = Guest &
+  QuoteRequest & {
+    shippingQuoteId: string
+    shippingServiceId: ShippingChoice['serviceId']
+  }
+export type CheckoutContext = {
+  origin: string
+  choice: ShippingChoice
+  prices: number[]
+  deadline: number
+}
+type Action =
+  { kind: 'review' } | { kind: 'reserve'; key: string; review: Review }
+export type CheckoutSource = (
+  body: CheckoutRequest,
+  action: Action,
+  signal: AbortSignal,
+) => Promise<{ status: number; body: unknown }>
+export class Conflict extends Error {}
+export const holdMs = 5 * 60 * 1000
+function invalid(): never {
+  throw new Error('Invalid checkout response')
+}
+function object(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value)
+}
+function text(value: unknown) {
+  if (typeof value !== 'string' || !value.trim()) return invalid()
+  return value
+}
+function amount(value: unknown, minimum = 1) {
+  if (
+    typeof value !== 'number' ||
+    !Number.isSafeInteger(value) ||
+    value < minimum
+  )
+    return invalid()
+  return value
+}
+function decodeReview(
+  data: Record<string, unknown>,
+  request: CheckoutRequest,
+  context: CheckoutContext,
+) {
+  if (
+    data.currency !== 'INR' ||
+    data.shippingQuoteId !== request.shippingQuoteId ||
+    data.shippingServiceId !== request.shippingServiceId ||
+    !Array.isArray(data.items) ||
+    data.items.length !== request.items.length
+  )
+    return invalid()
+  const seen = new Set<string>()
+  const items = data.items.map((item: unknown) => {
+    if (!object(item)) return invalid()
+    const id = text(item.productVariantId)
+    const index = request.items.findIndex(line => line.productVariantId === id)
+    if (
+      index < 0 ||
+      seen.has(id) ||
+      item.quantity !== request.items[index].quantity
+    )
+      return invalid()
+    seen.add(id)
+    const unitPricePaise = amount(item.unitPricePaise)
+    const quantity = amount(item.quantity)
+    if (unitPricePaise !== context.prices[index])
+      throw new Conflict('Prices changed. Refresh the bag and review again.')
+    if (amount(item.lineTotalPaise) !== quantity * unitPricePaise)
+      return invalid()
+    return {
+      productVariantId: id,
+      productName: text(item.productName),
+      variantLabel: text(item.variantLabel),
+      sku: text(item.sku),
+      quantity,
+      unitPricePaise,
+      lineTotalPaise: quantity * unitPricePaise,
+    }
+  })
+  const subtotalPaise = amount(data.subtotalPaise)
+  const shippingFeePaise = amount(data.shippingFeePaise)
+  const taxPaise = amount(data.taxPaise, 0)
+  const totalPaise = amount(data.totalPaise)
+  if (
+    subtotalPaise !==
+      items.reduce((sum, line) => sum + line.lineTotalPaise, 0) ||
+    shippingFeePaise !== context.choice.shippingFeePaise ||
+    totalPaise !== subtotalPaise + shippingFeePaise + taxPaise
+  )
+    return invalid()
+  return { items, subtotalPaise, shippingFeePaise, taxPaise, totalPaise }
+}
+export type Review = ReturnType<typeof decodeReview>
+export async function checkout(
+  source: CheckoutSource,
+  request: CheckoutRequest,
+  context: CheckoutContext,
+  action: Action,
+  signal: AbortSignal,
+) {
+  const { items, pincode } = request
+  if (
+    Object.keys(guestErrors(request)).length ||
+    !validPin(pincode) ||
+    !items.length ||
+    items.length > maxLines ||
+    new Set(items.map(i => i.productVariantId)).size !== items.length ||
+    items.some(
+      i =>
+        !i.productVariantId.trim() ||
+        i.productVariantId.length > 128 ||
+        !Number.isInteger(i.quantity) ||
+        i.quantity < 1 ||
+        i.quantity > maxUnits,
+    ) ||
+    request.shippingQuoteId !== context.choice.quoteId ||
+    request.shippingServiceId !== context.choice.serviceId ||
+    (action.kind === 'reserve' &&
+      (!action.key.trim() || action.key.length > 128))
+  )
+    return invalid()
+  if (Date.now() >= context.deadline)
+    throw new Conflict('Shipping quote expired. Check delivery again.')
+  signal.throwIfAborted()
+  const { status, body } = await source(request, action, signal)
+  signal.throwIfAborted()
+  if (status === 409) {
+    const code = object(body) ? body.code : null
+    throw new Conflict(
+      code === 'STOCK'
+        ? 'Stock changed. Refresh your bag.'
+        : code === 'PRICE'
+          ? 'Prices changed. Refresh your bag.'
+          : code === 'QUOTE'
+            ? 'Shipping changed or expired. Check delivery again.'
+            : 'Bag details changed. Refresh your bag.',
+    )
+  }
+  if (!object(body) || body.success !== true || !object(body.data))
+    return invalid()
+  const data = body.data
+  const review = decodeReview(data, request, context)
+  const serverTime = timestamp(data.serverTime)
+  if (action.kind === 'review') {
+    if (status !== 200) return invalid()
+    return { review, reservation: null }
+  }
+  if ((status !== 200 && status !== 201) || data.status !== 'PENDING_PAYMENT')
+    return invalid()
+  if (review.totalPaise !== action.review.totalPaise)
+    throw new Conflict('Total changed. Review your bag again.')
+  const remaining = timestamp(data.reservationExpiresAt) - serverTime
+  if (remaining > holdMs) return invalid()
+  return {
+    review,
+    reservation: {
+      orderId: text(data.orderId),
+      orderNumber: text(data.orderNumber),
+      remaining,
+    },
+  }
+}
