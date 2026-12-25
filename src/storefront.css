@@ -136,7 +136,7 @@
     padding: 0 15px;
     border-radius: 32px;
   }
-  .header-actions .icon-action:last-child {
+  .header-actions .icon-action:last-child:where(:not(:only-child)) {
     display: none;
   }
   .primary-button,

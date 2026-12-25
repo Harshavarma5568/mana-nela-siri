@@ -1,11 +1,22 @@
 import { useEffect, useState } from 'react'
-import { ArrowLeft, ArrowRight, Search } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Search, ShoppingBag } from 'lucide-react'
 import { Home, ProductGrid, ProductImage, SocialLinks } from './Storefront'
 import type { CatalogueProduct } from './catalogue'
 import { ProductUnavailable, readCatalogue } from './catalogueApi'
 import { formatINR } from './currency'
 
-function ProductDetail({ product }: { product: CatalogueProduct }) {
+import { ApiBag } from './ApiBag'
+import { useApiCart, type ApiCart } from './useApiCart'
+
+function ProductDetail({
+  product,
+  cart,
+  refresh,
+}: {
+  product: CatalogueProduct
+  cart: ApiCart
+  refresh: (items: readonly CatalogueProduct[]) => void
+}) {
   const [index, setIndex] = useState(0)
   const [choice, setChoice] = useState('')
   const image = product.images[index]
@@ -75,8 +86,19 @@ function ProductDetail({ product }: { product: CatalogueProduct }) {
           <p className="detail-note" role="status">
             {!selected || selected.available === false
               ? 'Unavailable'
-              : 'Catalogue only. Ordering is currently unavailable.'}
+              : 'Checkout unavailable.'}
           </p>
+          {selected && (
+            <div className="mns-buy-row">
+              <button
+                className="primary-button"
+                disabled={cart.blocked || selected.available === false}
+                onClick={() => void cart.add(selected, refresh)}
+              >
+                Add {selected.packLabel} <ShoppingBag size={16} />
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </section>
@@ -90,7 +112,11 @@ function CatalogueView({
   detail,
   shop,
   collection,
+  cart,
+  bag,
 }: {
+  cart: ApiCart
+  bag: boolean
   origin: string
   detail?: string
   shop: () => void
@@ -121,6 +147,10 @@ function CatalogueView({
         Loading catalogue…
       </div>
     )
+  if (bag && typeof result !== 'string')
+    return (
+      <ApiBag cart={cart} products={result} refresh={setResult} shop={shop} />
+    )
   if (typeof result === 'string' || !result.length)
     return (
       <div className="mns-empty" role="status">
@@ -142,7 +172,17 @@ function CatalogueView({
         </button>
       </div>
     )
-  if (detail) return <ProductDetail product={result[0]} />
+  if (detail)
+    return (
+      <ProductDetail
+        product={result[0]}
+        cart={cart}
+        refresh={items => {
+          const updated = items.find(p => p.slug === detail)
+          setResult(updated ? [updated] : 'unavailable')
+        }}
+      />
+    )
   const onOpen = (id: string) => {
     const product = result.find(p => p.id === id)
     if (product) window.location.assign('?product=' + product.slug)
@@ -180,7 +220,16 @@ function CatalogueView({
 
 export function ApiStore({ origin }: { origin: string }) {
   const params = new URLSearchParams(window.location.search)
-  const detail = params.get('product') ?? undefined
+  const cart = useApiCart(origin)
+  const bag = params.has('bag')
+  const detail = bag ? undefined : (params.get('product') ?? undefined)
+  useEffect(() => {
+    function refresh(event: PageTransitionEvent) {
+      if (event.persisted) window.location.reload()
+    }
+    window.addEventListener('pageshow', refresh)
+    return () => window.removeEventListener('pageshow', refresh)
+  }, [])
   const collection = params.has('shop')
   const shop = () => window.location.assign('?shop')
   const home = () => window.location.assign(window.location.pathname)
@@ -203,13 +252,30 @@ export function ApiStore({ origin }: { origin: string }) {
             <button onClick={home}>Home</button>
             <button onClick={shop}>Shop oils</button>
           </nav>
+          <div className="header-actions">
+            <button
+              className="icon-action"
+              aria-label="Shopping cart"
+              onClick={() => window.location.assign('?bag')}
+            >
+              <ShoppingBag size={19} />
+              <span>{cart.lines.reduce((sum, l) => sum + l.quantity, 0)}</span>
+            </button>
+          </div>
         </header>
         {detail !== undefined && (
           <button className="back-to-collection" onClick={shop}>
             <ArrowLeft size={16} /> Back to collection
           </button>
         )}
+        {cart.message && (
+          <p role="status" className="detail-note">
+            {cart.message}
+          </p>
+        )}
         <CatalogueView
+          cart={cart}
+          bag={bag}
           origin={origin}
           detail={detail}
           shop={shop}

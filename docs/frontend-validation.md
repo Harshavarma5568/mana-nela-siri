@@ -1,12 +1,18 @@
 # Frontend validation
 
+## Phase 3.2 API bag
+
+API mode stores variant IDs, quantities and comparison prices under `mns:api-cart:v1:<API origin>`. The bag reads the current catalogue on entry and before additions or increases. Persisted prices never determine totals. Missing or insufficient lines remain removable and are excluded from the available subtotal. The checkout contract caps distinct packs at 20 and units per pack at 100 independently of available stock. No reservation, shipping quote or checkout request is made.
+
+Use isolated browser fixtures to check refresh, stock reductions, changed prices, removal, storage errors and demo isolation. Repeat with approved live products when available.
+
 ## Phase 3.1 read-only catalogue
 
 Set `VITE_COMMERCE_MODE=demo` for the existing local simulation. An unset mode keeps the existing demo default. For read-only browsing, set `VITE_COMMERCE_MODE=api` and `VITE_API_BASE_URL` to the confirmed public HTTP(S) origin without credentials, query, fragment or API path. Restart Vite or rebuild after configuration changes. Never put secrets in Vite variables.
 
 The client appends `/api/products` or `/api/products/:slug`. Confirm the frontend origin is allowed by the backend. Invalid configuration blocks browsing. A failed request never loads the demo store.
 
-Before release, verify list, search, detail, refresh, browser back, gallery, pack changes, empty results, 404, zero stock, missing images, offline retry and absence of checkout and admin controls. Check demo intro, catalogue, cart and guest checkout separately. Automated fixtures do not establish live API connectivity.
+Before release, verify list, search, detail, refresh, browser back, gallery, pack changes, empty results, 404, zero stock, missing images, offline retry and disabled API checkout and absence of admin controls. Check demo intro, catalogue, cart and guest checkout separately. Automated fixtures do not establish live API connectivity.
 
 Chrome verification on 2026-12-25 confirmed CORS from http://localhost:5174 to http://localhost:4001, an empty live catalogue, a missing product (404) and recovery after a simulated network failure. Populated browsing used browser fixtures only. **Pending** — repeat list, search, detail, gallery, price and stock checks against approved live products when available.
 

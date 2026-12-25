@@ -103,6 +103,7 @@ export function readCatalogue(
       {
         signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
         credentials: 'omit',
+        cache: 'no-store',
         redirect: 'error',
         headers: { Accept: 'application/json' },
       },
