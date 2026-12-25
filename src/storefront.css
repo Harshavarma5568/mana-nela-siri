@@ -744,6 +744,18 @@
   .mns-form {
     max-width: 680px;
   }
+  .delivery-field {
+    min-width: 0;
+  }
+  .delivery-field span {
+    display: block;
+    margin-top: 4px;
+    color: var(--rust);
+    font-size: 0.9rem;
+  }
+  .delivery-field [aria-invalid='true'] {
+    border-color: var(--rust);
+  }
   .mns-form label {
     display: grid;
     gap: 6px;
@@ -766,6 +778,9 @@
   .mns-order-ticket span {
     font-size: 0.75rem;
     color: var(--earth);
+  }
+  .mns-success h1 {
+    overflow-wrap: anywhere;
   }
   .mns-success {
     text-align: center;

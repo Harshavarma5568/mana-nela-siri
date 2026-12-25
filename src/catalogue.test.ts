@@ -98,3 +98,22 @@ it('propagates API failures and respects empty results', async () => {
   )
   expect((await loadApiCatalogue(async () => [])).products).toEqual([])
 })
+
+it('indexes 40 records across categories without requiring liquid capacities', () => {
+  const records = Array.from({ length: 40 }, (_, index) => ({
+    ...product,
+    id: 'fixture-' + index,
+    category: index % 2 ? { id: 'other', name: 'Other' } : product.category,
+    variants: product.variants.map(v => ({
+      ...v,
+      id: v.id + '-' + index,
+      capacityMl: index % 2 ? null : v.capacityMl,
+    })),
+  }))
+  const catalogue = createCatalogue('demo', records)
+  for (const record of records) {
+    expect(catalogue.findProduct(record.id)?.category).toEqual(record.category)
+    for (const pack of record.variants)
+      expect(catalogue.findVariant(pack.id)).toBe(pack)
+  }
+})

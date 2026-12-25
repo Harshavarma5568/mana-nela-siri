@@ -5,6 +5,9 @@ import {
   Boxes, LogOut, CheckCircle2
 } from 'lucide-react'
 
+import { DeliveryFields } from './DeliveryFields'
+import { deliveryErrors, emptyDelivery } from './delivery'
+import { restoreScreen, type Screen } from './navigation'
 import { Home, ProductGrid, ProductImage, SocialLinks } from './Storefront'
 import { bagSummary, canSupply, changeQuantity, resolveVariant, validSetting } from './cart'
 import { demoProducts as products, productById } from './demoCatalogue'
@@ -30,8 +33,6 @@ function openDemo() {
     }
   }
 }
-
-type Screen = 'home' | 'products' | 'detail' | 'cart' | 'checkout' | 'success' | 'orders' | 'admin'
 
 export default function App() {
   const shell = useRef<HTMLElement>(null)
@@ -72,7 +73,8 @@ export default function App() {
   const [search, setSearch] = useState('')
   const [adminLogged, setAdminLogged] = useState(false)
   const [adminPassword, setAdminPassword] = useState('')
-  const [customer, setCustomer] = useState({ name: '', phone: '', address: '', city: '', pincode: '' })
+  const [customer, setCustomer] = useState(emptyDelivery)
+  const [attempted, setAttempted] = useState(false)
   const [lastOrder, setLastOrder] = useState<Order | null>(null)
   const [notice, setNotice] = useState('')
   const [editing, setEditing] = useState<string | null>(null)
@@ -136,9 +138,36 @@ export default function App() {
   }
   const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0)
   const { subtotalPaise, ready } = bagSummary(cart, inventory)
-  const filtered = products.filter(p => `${p.name} ${p.tag}`.toLowerCase().includes(search.toLowerCase()))
+  const filtered = products.filter(p => `${p.name} ${p.tag}`.toLowerCase().includes(search.trim().toLowerCase()))
 
-  const go = (next: Screen) => {
+  useEffect(() => {
+    const titles: Record<Screen, string> = {
+      home: 'The Richness of Our Soil', products: 'Our oils', detail: product.name,
+      cart: 'Shopping bag', checkout: 'Demo checkout', success: 'Demo order saved',
+      orders: 'My demo orders', admin: 'Demo administration',
+    }
+    document.title = screen === 'home' ? 'MANA NELA SIRI | ' + titles.home : titles[screen] + ' | MANA NELA SIRI'
+  }, [screen, product.name])
+
+  useEffect(() => {
+    const restore = (event: PopStateEvent) => {
+      const next = restoreScreen(event.state?.screen, ready, lastOrder !== null && event.state?.orderId === lastOrder.id)
+      if (next === 'detail') {
+        setActive(products.find(p => p.id === event.state.productId)?.id ?? products[0].id)
+        setSelection(typeof event.state.selection === 'string' ? event.state.selection : '')
+      }
+      setMiniCartOpen(false)
+      setScreen(next)
+    }
+    window.addEventListener('popstate', restore)
+    return () => window.removeEventListener('popstate', restore)
+  }, [ready, lastOrder])
+
+  const go = (next: Screen, productId = active) => {
+    if (next !== screen || location.hash) {
+      const entry = next === 'detail' ? { screen: next, productId } : { screen: next }
+      history.pushState(entry, '', location.pathname + location.search)
+    }
     setMiniCartOpen(false)
     setScreen(next)
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -153,7 +182,7 @@ export default function App() {
     }
     return save({ cart: next })
   }
-  const add = (source: HTMLElement) => {
+  const add = (source: HTMLElement, keyboard: boolean) => {
     const p = product
     const quantity = (cart.find(line => line.variantId === selected.id)?.quantity ?? 0) + 1
     const item = { productId: p.id, variantId: selected.id, quantity }
@@ -185,22 +214,19 @@ export default function App() {
     }
     setLastAdded(item)
     setMiniCartOpen(true)
+    if (keyboard) requestAnimationFrame(() => shell.current?.querySelector<HTMLButtonElement>('.mns-mini-cart button')?.focus())
 
     setNotice('')
   }
 
-  const placeOrder = (e: React.FormEvent) => {
+  const placeOrder = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
 
-    if (
-      !cart.length ||
-      !customer.name.trim() ||
-      !/^[6-9]\d{9}$/.test(customer.phone) ||
-      !customer.address.trim() ||
-      !/^\d{6}$/.test(customer.pincode)
-    ) {
-      setNotice('Please check all required delivery details.')
-      window.setTimeout(() => setNotice(''), 2500)
+    const errors = deliveryErrors(customer)
+    const invalid = Object.keys(errors)[0]
+    if (invalid) {
+      setAttempted(true)
+      e.currentTarget.querySelector<HTMLElement>('[name="' + invalid + '"]')?.focus()
       return
     }
 
@@ -212,16 +238,16 @@ export default function App() {
     const order: Order = {
       id: `MNS-${Date.now().toString().slice(-8)}`,
       date: new Date().toLocaleString('en-IN'),
-      customer: customer.name,
+      customer: customer.name.trim(),
       phone: customer.phone,
-      address: `${customer.address}, ${customer.city}, ${customer.pincode}`,
+      address: `${customer.address.trim()}, ${customer.city.trim()}, ${customer.pincode}`,
       items: cart.map(item => ({
         ...item, pack: resolveVariant(item)!.packLabel,
         unitPricePaise: inventory[item.variantId].pricePaise,
       })),
       totalPaise: subtotalPaise,
       status: 'Placed',
-      payment: 'Simulated online payment (shipping pending)',
+      payment: 'Simulation only',
     }
 
     const remaining = { ...inventory }
@@ -230,8 +256,14 @@ export default function App() {
       remaining[variantId] = { ...entry, stock: entry.stock - quantity }
     }
     if (!save({ inventory: remaining, orders: [order, ...orders], cart: [] })) return
+    setAttempted(false)
+    setCustomer(emptyDelivery)
     setLastOrder(order)
-    go('success')
+    // Replace the submitted form so Back cannot resubmit it.
+    history.replaceState({ screen: 'success', orderId: order.id }, '')
+    setMiniCartOpen(false)
+    setScreen('success')
+    window.scrollTo({ top: 0 })
   }
   const updateStatus = (id: string, status: string) =>
     save({ orders: orders.map(o => o.id === id ? { ...o, status } : o) })
@@ -249,7 +281,18 @@ export default function App() {
   const openProduct = (id: string) => {
     setActive(id)
     setSelection('')
-    go('detail')
+    go('detail', id)
+  }
+  const productIndex = products.indexOf(product)
+  const changeProduct = (step: number) => {
+    const next = products[(productIndex + step + products.length) % products.length]
+    history.replaceState({ screen, productId: next.id }, '')
+    setActive(next.id)
+    setSelection('')
+  }
+  const selectPack = (id: string) => {
+    history.replaceState({ screen, productId: active, selection: id }, '')
+    setSelection(id)
   }
   const shop = () => {
     setSearch('')
@@ -371,18 +414,22 @@ export default function App() {
         </div><div className="detail-copy">
           <span className="eyebrow"><span/> Oil collection</span><h1>{product.name}</h1><p>{product.subtitle}</p><div className="product-rule"/>
           <div className="detail-fact">
-            <label>Pack size <select value={selected.id} onChange={e => setSelection(e.target.value)}>
+            <label>Pack size <select value={selected.id} onChange={e => selectPack(e.target.value)}>
               {product.variants.map(v => <option key={v.id} value={v.id}>{v.packLabel}</option>)}
             </select></label>
             <strong aria-live="polite">{formatINR(inventory[selected.id].pricePaise)} <small>(demo price)</small></strong>
           </div>
           <p className="detail-note">Demo stock only. Actual availability unconfirmed.</p>
           <div className="mns-buy-row">
-            <button ref={addButton} className="primary-button" disabled={store.blocked || unavailable} onClick={e => add(e.currentTarget)}>
+            <button ref={addButton} className="primary-button" disabled={store.blocked || unavailable} onClick={e => add(e.currentTarget, e.detail === 0)}>
               {unavailable ? 'Unavailable' : 'Add ' + selected.packLabel} <ShoppingBag size={16}/>
             </button>
           </div>
-          <div className="product-controls"><button aria-label="Previous product" onClick={() => setActive(products[(products.findIndex(p => p.id === active) + products.length - 1) % products.length].id)}><ArrowLeft size={18}/></button><span>{products.findIndex(p => p.id === active) + 1} — 05</span><button aria-label="Next product" onClick={() => setActive(products[(products.findIndex(p => p.id === active) + 1) % products.length].id)}><ArrowRight size={18}/></button></div>
+          <div className="product-controls">
+            <button aria-label="Previous product" onClick={() => changeProduct(-1)}><ArrowLeft size={18}/></button>
+            <span>{productIndex + 1} &mdash; {String(products.length).padStart(2, '0')}</span>
+            <button aria-label="Next product" onClick={() => changeProduct(1)}><ArrowRight size={18}/></button>
+          </div>
         </div></div>
       </section>}
 
@@ -392,7 +439,7 @@ export default function App() {
             const p = productById(item.productId)!
             const variant = resolveVariant(item)!
             const { pricePaise, stock } = inventory[item.variantId]
-            return <div className="mns-cart-item" key={item.variantId}>
+            return <div className="mns-cart-item" role="group" aria-label={p.name + " " + variant.packLabel} key={item.variantId}>
               <img src={p.image} alt={p.name} loading="lazy" decoding="async"/>
               <div><strong>{p.name}</strong><span>{variant.packLabel} &middot; {formatINR(pricePaise)} demo</span>
                 {!canSupply(item, inventory) && <span role="alert">Unavailable quantity. Reduce or remove this pack.</span>}
@@ -410,18 +457,26 @@ export default function App() {
         </>}
       </section>}
 
-      {screen === 'checkout' && <section className="mns-page"><button className="back-to-collection" onClick={() => go('cart')}><ArrowLeft size={16}/> BACK TO BAG</button><h1>Delivery <em>details.</em></h1><form className="mns-form" onSubmit={placeOrder}>
-        <label>Full name<input required value={customer.name} onChange={e => setCustomer({...customer,name:e.target.value})}/></label>
-        <label>Mobile number<input required inputMode="numeric" pattern="[6-9][0-9]{9}" maxLength={10} value={customer.phone} onChange={e => setCustomer({...customer,phone:e.target.value})} placeholder="10-digit mobile number"/></label>
-        <label>Delivery address<textarea required value={customer.address} onChange={e => setCustomer({...customer,address:e.target.value})}/></label>
-        <div className="mns-form-row"><label>City<input required value={customer.city} onChange={e => setCustomer({...customer,city:e.target.value})}/></label><label>PIN code<input required pattern="[0-9]{6}" maxLength={6} value={customer.pincode} onChange={e => setCustomer({...customer,pincode:e.target.value})}/></label></div>
-        <p>Simulated online payment only. Use fictional delivery details. Demo orders are stored in this browser.</p>
+      {screen === 'checkout' && <section className="mns-page"><button className="back-to-collection" onClick={() => go('cart')}><ArrowLeft size={16}/> BACK TO BAG</button><h1>Delivery <em>details.</em></h1><form className="mns-form" noValidate autoComplete="off" onSubmit={placeOrder}>
+        <DeliveryFields details={customer} onChange={setCustomer} attempted={attempted}/>
         <div className="mns-summary"><span>Demo subtotal</span><strong>{formatINR(subtotalPaise)}</strong><p>{shippingNote} No real payment will be collected.</p><button className="primary-button" type="submit">Place demo order <ArrowRight size={16}/></button></div>
       </form></section>}
 
-      {screen === 'success' && lastOrder && <section className="mns-page mns-success"><CheckCircle2 size={54}/><p className="eyebrow">ORDER CONFIRMED · DEMO</p><h1>Thank you, <em>{lastOrder.customer.trim().split(/\s+/)[0]}.</em></h1><p>Your demonstration order has been created successfully.</p><div className="mns-order-ticket"><span>ORDER NUMBER</span><strong>{lastOrder.id}</strong><span>DEMO SUBTOTAL</span><strong>{formatINR(lastOrder.totalPaise)}</strong><span>PAYMENT</span><strong>{lastOrder.payment}</strong></div><button className="primary-button" onClick={() => go('orders')}>View my orders <ArrowRight size={16}/></button><button className="text-button" onClick={() => go('products')}>Continue shopping</button></section>}
+      {screen === 'success' && lastOrder && <section className="mns-page mns-success"><CheckCircle2 size={54}/><p className="eyebrow">DEMO ORDER SAVED</p><h1>Thank you, <em>{lastOrder.customer.trim().split(/\s+/)[0]}.</em></h1><p>No payment was collected. Nothing will be shipped.</p><div className="mns-order-ticket"><span>ORDER NUMBER</span><strong>{lastOrder.id}</strong><span>DEMO SUBTOTAL</span><strong>{formatINR(lastOrder.totalPaise)}</strong><span>PAYMENT</span><strong>{lastOrder.payment}</strong></div><button className="primary-button" onClick={() => go('orders')}>View my orders <ArrowRight size={16}/></button><button className="text-button" onClick={() => go('products')}>Continue shopping</button></section>}
 
-      {screen === 'orders' && <section className="mns-page"><h1>My <em>orders.</em></h1><p>Demo orders placed in this browser.</p>{orders.length ? orders.map(o => <article className="mns-order-card" key={o.id}><div><strong>{o.id}</strong><span>{o.date}</span><span>{o.customer} · {o.phone}</span><span>{o.items.length} line item(s)</span></div><div><strong>{formatINR(o.totalPaise)}</strong><span className="mns-status">{o.status}</span></div></article>) : <div className="mns-empty"><Package size={38}/><h2>No orders yet</h2><button className="primary-button" onClick={() => go('products')}>Start shopping</button></div>}</section>}
+      {screen === 'orders' && <section className="mns-page">
+        <h1>My <em>orders.</em></h1>
+        <p>Demo orders saved in this browser. No payments collected.</p>
+        {orders.length ? orders.map(o => <article className="mns-order-card" key={o.id}>
+          <div>
+            <strong>{o.id}</strong><span>{o.date}</span>
+            {o.items.map((item, index) => <span key={index}>
+              {productById(item.productId)?.name ?? 'Previous product'} &middot; {item.pack} &times; {item.quantity}
+            </span>)}
+          </div>
+          <div><span>Demo subtotal</span><strong>{formatINR(o.totalPaise)}</strong><span>Demo status: {o.status}</span></div>
+        </article>) : <div className="mns-empty"><Package size={38}/><h2>No orders yet</h2><button className="primary-button" onClick={() => go('products')}>Start shopping</button></div>}
+      </section>}
 
       {screen === 'admin' && <section className="mns-page mns-admin">
         {!adminLogged ? <div className="mns-login"><LayoutDashboard size={36}/><h1>Store <em>administration.</em></h1><p>Demonstration access only. Default password: <b>admin123</b></p><form onSubmit={e => {e.preventDefault();if(adminPassword==='admin123')setAdminLogged(true);else setNotice('Incorrect demo password')}}><label>Demo password<input type="password" value={adminPassword} onChange={e => setAdminPassword(e.target.value)} required/></label><button className="primary-button">Enter dashboard <ArrowRight size={16}/></button></form></div> : <>
