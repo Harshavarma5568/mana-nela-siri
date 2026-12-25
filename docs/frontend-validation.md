@@ -49,3 +49,12 @@ Original untracked source SHA-256 before integration
 
 - CinematicIntro.tsx - 7D3E76F13D67291B5DEDAC3AAA925D1CB51306D4ECD599D757AE1253667B2215
 - cinematic-intro.css - 3F9E282B1767ED7E2D46C6D781AA465D3B6859AAFABE0F5A7DDADC47F5404BAB
+
+## Phase 2.8 customer journey
+
+In an isolated Chrome profile on the local production preview, inspect home, search, product details, bag drawer, bag, guest checkout, demo confirmation and history at 360, 390, 768, 1024 and 1440 CSS pixels. Check one h1, no horizontal overflow, controls at least 24 CSS pixels, loaded images and descriptive titles. Verify all 15 prices against the coordination table and both gallery images per oil.
+
+- Try a whitespace-only city and 000000 PIN together. Both should show inline errors and focus should move to the city. Check valid fictional data, no payment or shipment, pack details in history, and no duplicate order on Back or Forward.
+- Verify keyboard Enter opens the bag drawer from Add and Escape returns focus. Check the selected pack after Back from the bag. Test zero stock, a one-unit limit, damaged storage and a blocked product image in an isolated profile.
+- Screenshots are ignored local files under dist/phase28-*.jpg. The 40-record unit test exercises catalogue indexing only. Physical devices, other engines and real-world performance remain unverified.
+- Keep noindex in place. The Open Graph image uses the app base path. Set absolute sharing URLs and verify external previews when a public origin is approved.

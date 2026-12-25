@@ -194,6 +194,7 @@ Add new entries at the top. Include date, decision, owner and affected files/API
 
 | Date | Decision / update | Owner | References |
 |---|---|---|---|
+| 2026-12-25 | Phase 2.8 added browser history, guest validation, demo order details and noindex metadata. | Manikanta | [Customer journey](frontend-validation.md) |
 | 2026-12-24 | Phase 2.6 introduced a mobile-first storefront theme and shared product cards. Admin retains its existing theme. | Manikanta | [Storefront checks](frontend-validation.md) |
 | 2026-12-24 | Phase 2.5 verified demo interactions in Chrome and fixed control names, focus, target sizes, contrast, reduced motion and favicon loading. | Manikanta | [Browser checks](frontend-validation.md) |
 | 2026-12-24 | Phase 2.4 integrated demo variants and versioned browser storage. Legacy keys retained. | Manikanta | [Migration notes](catalogue-contract.md) |
