@@ -1,5 +1,13 @@
 # Frontend validation
 
+## Phase 3.7.4 orders and shipping preview
+
+Orders expand the fictional dashboard week into synthetic paid snapshots. Only verified captured payments with clear reconciliation are eligible. Imported sample stages are starting points, not carrier events. Advance one step at a time using a dated source note. Enter a unique sample consignment, dispatch date and independently measured whole grams including packaging for dispatch at the Autonagar 500070 counter. Print previews are marked as samples. No real tracking feeds or notifications are connected.
+
+Shipping starts with the [coordination chart](MANA-NELA-SIRI-project-coordination.md) in INR. Save a changed positive matrix with a reason to append an in-memory version. Earlier versions and order totals stay fixed. Neither service is quoted here. Contractual eligibility, destination zone mapping, taxes and extra fees, additional-weight rounding, parcel limits and oil packaging acceptance require verification. Never derive a zone from the PIN or weight from capacity.
+
+Exercise conflicts and lost-response retries with Next save. Before live use agree authenticated owner order, shipment and tariff contracts, server-side payment and stage enforcement, authoritative carrier evidence, version checks, durable idempotency and audit records. No live writes are enabled.
+
 ## Phase 3.7.3 owner inventory preview
 
 Open Inventory or choose Save and manage variants in a product form. All stock is synthetic, seeded from demo inventory and existing dashboard examples. No customer or live inventory data is read. Existing weights remain unknown and variants disabled in this preview until explicitly configured. Enter capacity in ml, measured packed weight including packaging in grams and each independent price in whole paise. New variants start at zero stock. The initial alert threshold is four available units, equivalent to the original below-five rule.
@@ -18,7 +26,7 @@ Preview images stay in memory. JPEG, PNG and WebP files up to 5 MiB each require
 
 ## Phase 3.7.1 owner dashboard
 
-Set VITE_OWNER_MODE=mock in the development process and open /admin or /mana-nela-siri/admin. All metrics are synthetic for one sample week. The preview starts an in-memory owner session for 15 minutes. Use Scenario to test empty, denied, expired and transient-error states. End preview clears access. Sections outside Dashboard, Products, Categories and Inventory are navigation placeholders only. The existing demo admin stays separate.
+Set VITE_OWNER_MODE=mock in the development process and open /admin or /mana-nela-siri/admin. All metrics are synthetic for one sample week. The preview starts an in-memory owner session for 15 minutes. Use Scenario to test empty, denied, expired and transient-error states. End preview clears access. Payments, Notifications, Reports and Settings remain navigation placeholders. The existing demo admin stays separate.
 
 Without the explicit development flag the route denies access. Verify the production build with the flag set and confirm the preview is absent. Vite development and preview servers rewrite /admin internally. The eventual host needs an equivalent HTML fallback preserving the requested path and current asset base.
 

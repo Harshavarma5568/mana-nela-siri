@@ -18,6 +18,8 @@ import {
 import { decodeSession, type OwnerSession } from './session'
 import { previewAdapter, scenarios, type Scenario } from './fixtures'
 import Dashboard from './Dashboard'
+import { OperationsView } from './Operations'
+import { previewOperations } from './operationsMock'
 import { CatalogueManager } from './CatalogueManager'
 import { previewCatalogue } from './managementMock'
 import { Notice } from './components'
@@ -38,6 +40,7 @@ const sections = [
 type Section = (typeof sections)[number][0]
 
 function Workspace({ empty, logout }: { empty: boolean; logout: () => void }) {
+  const [operations] = useState(() => previewOperations(empty))
   const [catalogue] = useState(() => previewCatalogue(empty))
   const [inventoryProduct, setInventoryProduct] = useState('')
   const [current, setCurrent] = useState<Section>('Dashboard')
@@ -105,9 +108,11 @@ function Workspace({ empty, logout }: { empty: boolean; logout: () => void }) {
           Owner <ChevronRight size={14} aria-hidden="true" />
           {current}
         </div>
-        {current === 'Products' ||
-        current === 'Categories' ||
-        current === 'Inventory' ? (
+        {current === 'Orders' || current === 'Shipping' ? (
+          <OperationsView key={current} section={current} client={operations} />
+        ) : current === 'Products' ||
+          current === 'Categories' ||
+          current === 'Inventory' ? (
           <CatalogueManager
             key={current + inventoryProduct}
             inventoryProduct={inventoryProduct}
@@ -134,7 +139,10 @@ function Workspace({ empty, logout }: { empty: boolean; logout: () => void }) {
             />
           </>
         ) : (
-          <Dashboard alerts={catalogue.alerts()} />
+          <Dashboard
+            summary={operations.summary()}
+            alerts={catalogue.alerts()}
+          />
         )}
       </main>
     </div>

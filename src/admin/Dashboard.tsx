@@ -8,10 +8,11 @@ import {
 } from 'lucide-react'
 import { formatINR } from '../currency'
 import type { PreviewCatalogue } from './managementMock'
-import { fulfilment, recent, sales } from './fixtures'
+import type { PreviewOperations } from './operationsMock'
+type Summary = ReturnType<PreviewOperations['summary']>
 import { Metric, Panel } from './components'
 
-function SalesChart() {
+function SalesChart({ sales }: Pick<Summary, 'sales'>) {
   const [index, setIndex] = useState(sales.length - 1)
   const active = sales[index]
   const ceiling = 1_000_000
@@ -80,7 +81,13 @@ function SalesChart() {
     </Panel>
   )
 }
-function Fulfilment({ count }: { count: number }) {
+function Fulfilment({
+  count,
+  fulfilment,
+}: {
+  count: number
+  fulfilment: Summary['fulfilment']
+}) {
   let sum = 0
   const segments = fulfilment.map(({ count: units, color }) => {
     const from = sum
@@ -115,7 +122,9 @@ function Fulfilment({ count }: { count: number }) {
 
 export default function Dashboard({
   alerts,
+  summary: { sales, fulfilment, recent },
 }: {
+  summary: Summary
   alerts: ReturnType<PreviewCatalogue['alerts']>
 }) {
   const revenue = sales.reduce((sum, s) => sum + s.paise, 0)
@@ -157,8 +166,8 @@ export default function Dashboard({
         />
       </div>
       <div className="oa-panels">
-        <SalesChart />
-        <Fulfilment count={orders} />
+        <SalesChart sales={sales} />
+        <Fulfilment fulfilment={fulfilment} count={orders} />
         <Panel title="Recent orders" aside="20 Dec · IST">
           <table>
             <thead>
