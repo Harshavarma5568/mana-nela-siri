@@ -130,6 +130,30 @@
   .icon-action {
     min-width: 44px;
   }
+  .mns-summary > .bag-shipping {
+    display: grid;
+    gap: 12px;
+    overflow-wrap: anywhere;
+  }
+  .bag-shipping label {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 0.9rem;
+  }
+  .bag-shipping input[inputmode="numeric"] {
+    flex: 1;
+    min-width: 0;
+    width: 8ch;
+    border: 1px solid currentColor;
+    border-radius: var(--radius);
+    padding: 10px;
+    font-size: 1rem;
+  }
+  .bag-shipping input[type="radio"] {
+    flex: none;
+    accent-color: var(--rust);
+  }
   .header-actions .icon-action:first-child {
     background: var(--ink);
     color: var(--paper);

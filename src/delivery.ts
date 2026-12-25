@@ -7,6 +7,10 @@ export const emptyDelivery = {
 }
 export type Delivery = typeof emptyDelivery
 
+export function validPin(pin: string) {
+  return /^[1-9]\d{5}$/.test(pin)
+}
+
 export function deliveryErrors(details: Delivery) {
   const errors: Partial<Record<keyof Delivery, string>> = {}
   if (!/\p{L}/u.test(details.name))
@@ -16,7 +20,7 @@ export function deliveryErrors(details: Delivery) {
   if (!/[\p{L}\p{N}]/u.test(details.address))
     errors.address = 'Enter a delivery address.'
   if (!/\p{L}/u.test(details.city)) errors.city = 'Enter your city or village.'
-  if (!/^[1-9]\d{5}$/.test(details.pincode))
+  if (!validPin(details.pincode))
     errors.pincode = 'Enter a six-digit PIN that starts with 1 to 9.'
   return errors
 }

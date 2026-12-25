@@ -1,3 +1,4 @@
+import { Shipping } from './DeliveryOptions'
 import { Minus, Plus, Trash2 } from 'lucide-react'
 import { maxUnits, reviewCart } from './apiCart'
 import type { ApiCart } from './useApiCart'
@@ -111,7 +112,14 @@ export function ApiBag({
                 ? 'Unavailable'
                 : formatINR(subtotalPaise)}
             </strong>
-            <p>Shipping has not been quoted.</p>
+            <Shipping
+              items={cart.lines.map(({ productVariantId, quantity }) => ({
+                productVariantId,
+                quantity,
+              }))}
+              subtotal={subtotalPaise}
+              blocked={cart.blocked || rows.some(row => row.amount === null)}
+            />
             <button disabled className="primary-button">
               Checkout unavailable
             </button>

@@ -1,5 +1,13 @@
 # Frontend validation
 
+## Phase 3.3 shipping foundation
+
+In API mode the bag validates delivery PINs locally. Production has no quote transport and checkout stays disabled. The existing single-fee PIN route cannot confirm serviceability. Set VITE_SHIPPING_MODE=mock only in development and restart Vite for a labeled in-memory simulation. No PIN or quote is persisted. Change the PIN or quantities during a check, retry, switch services and wait one minute for expiry. Check unavailable services and malformed responses with fixtures.
+
+The provisional adapter expects success with data containing a matching destination PIN string, UTC serverTime and one option each for standard (India Post Parcel) and express (Speed Post Parcel). Available options need distinct quote IDs, positive integer paise, UTC expiry and null unavailableReason. Unavailable options need a reason and null charge, ID and expiry. Confirm this shape and service IDs with both leads before wiring a transport.
+
+Only the backend can verify contractual rates, zones and actual packed weight including packaging for counter dispatch at Autonagar 500070. No pickup, free shipping or offers. Send only the destination PIN and variant IDs with quantities. Revalidate the selected quote and destination at checkout when approved.
+
 ## Phase 3.2 API bag
 
 API mode stores variant IDs, quantities and comparison prices under `mns:api-cart:v1:<API origin>`. The bag reads the current catalogue on entry and before additions or increases. Persisted prices never determine totals. Missing or insufficient lines remain removable and are excluded from the available subtotal. The checkout contract caps distinct packs at 20 and units per pack at 100 independently of available stock. No reservation, shipping quote or checkout request is made.
