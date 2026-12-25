@@ -25,7 +25,15 @@ import { previewOperations } from './operationsMock'
 import { CatalogueManager } from './CatalogueManager'
 import { previewCatalogue } from './managementMock'
 import { Notice } from './components'
+import { Reports } from './Reports.tsx'
+import { SettingsView } from './Settings.tsx'
+import { previewSettings } from './settingsMock'
 import './owner.css'
+
+type Dirty = { current: boolean }
+function canLeave(dirty: Dirty) {
+  return !dirty.current || window.confirm('Discard unsaved settings changes?')
+}
 
 const sections = [
   ['Dashboard', LayoutDashboard],
@@ -41,7 +49,16 @@ const sections = [
 ] as const
 type Section = (typeof sections)[number][0]
 
-function Workspace({ empty, logout }: { empty: boolean; logout: () => void }) {
+function Workspace({
+  empty,
+  logout,
+  dirty,
+}: {
+  dirty: Dirty
+  empty: boolean
+  logout: () => void
+}) {
+  const [settings] = useState(previewSettings)
   const [operations] = useState(() => previewOperations(empty))
   const [ledger] = useState(() => previewLedger(operations.snapshots()))
   const [catalogue] = useState(() => previewCatalogue(empty))
@@ -51,6 +68,7 @@ function Workspace({ empty, logout }: { empty: boolean; logout: () => void }) {
   const content = useRef<HTMLElement>(null)
   const toggle = useRef<HTMLButtonElement>(null)
   function navigate(label: Section, productId = '') {
+    if (label !== current && !canLeave(dirty)) return
     setInventoryProduct(productId)
     setCurrent(label)
     setOpen(false)
@@ -100,7 +118,12 @@ function Workspace({ empty, logout }: { empty: boolean; logout: () => void }) {
               {label}
             </button>
           ))}
-          <button className="oa-exit" onClick={logout}>
+          <button
+            className="oa-exit"
+            onClick={() => {
+              if (canLeave(dirty)) logout()
+            }}
+          >
             <LogOut size={18} aria-hidden="true" />
             End preview
           </button>
@@ -129,16 +152,15 @@ function Workspace({ empty, logout }: { empty: boolean; logout: () => void }) {
             section={current}
             client={catalogue}
           />
-        ) : current !== 'Dashboard' ? (
-          <>
-            <h1>{current}</h1>
-            <Notice
-              title="Module unavailable"
-              description="This section is not available in the development preview."
-              action="Back to dashboard"
-              onAction={() => navigate('Dashboard')}
-            />
-          </>
+        ) : current === 'Reports' ? (
+          <Reports
+            operations={operations}
+            ledger={ledger}
+            catalogue={catalogue}
+            lowOnly={settings.read().stock === 'Low and out of stock'}
+          />
+        ) : current === 'Settings' ? (
+          <SettingsView client={settings} dirty={dirty} />
         ) : empty ? (
           <>
             <h1>Dashboard</h1>
@@ -161,7 +183,13 @@ function Workspace({ empty, logout }: { empty: boolean; logout: () => void }) {
 }
 
 type State = OwnerSession | { state: 'loading' | 'error' }
-function SessionGate({ scenario }: { scenario: Scenario }) {
+function SessionGate({
+  scenario,
+  dirty,
+}: {
+  dirty: Dirty
+  scenario: Scenario
+}) {
   const [adapter] = useState(() => previewAdapter(scenario))
   const [session, setSession] = useState<State>({ state: 'loading' })
   const [request, setRequest] = useState<{
@@ -232,12 +260,17 @@ function SessionGate({ scenario }: { scenario: Scenario }) {
       )
     case 'active':
       return (
-        <Workspace empty={scenario === 'Empty'} logout={() => run('logout')} />
+        <Workspace
+          dirty={dirty}
+          empty={scenario === 'Empty'}
+          logout={() => run('logout')}
+        />
       )
   }
 }
 
 export default function OwnerAdmin() {
+  const dirty = useRef(false)
   const [scenario, setScenario] = useState<Scenario>('Dashboard')
   return (
     <div className="owner-app">
@@ -247,7 +280,9 @@ export default function OwnerAdmin() {
           Scenario
           <select
             value={scenario}
-            onChange={event => setScenario(event.target.value as Scenario)}
+            onChange={event => {
+              if (canLeave(dirty)) setScenario(event.target.value as Scenario)
+            }}
           >
             {scenarios.map(value => (
               <option key={value}>{value}</option>
@@ -255,7 +290,7 @@ export default function OwnerAdmin() {
           </select>
         </label>
       </div>
-      <SessionGate key={scenario} scenario={scenario} />
+      <SessionGate dirty={dirty} key={scenario} scenario={scenario} />
     </div>
   )
 }

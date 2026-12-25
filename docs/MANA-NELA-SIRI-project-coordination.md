@@ -213,3 +213,9 @@ Each ChatGPT conversation is separate and does not automatically share live cont
 4. Treat the repository and merged decisions as the shared source of truth.
 
 **Last updated:** 2026-12-24
+
+### Phase 3.7.6 owner reports and settings
+
+Development preview only. Reports group verified captures by India date and Monday week. Gross merchandise excludes separate tax and shipping. Average order value uses gross merchandise per paid order. Fulfilment shows current stages for those orders. Inventory shows current non-archived stock. CSV amounts use integer paise and omit customer details.
+
+The ledger has no refund feed. Net collections require complete verified processed refunds linked to captures. Net merchandise also requires allocation. No tax estimates are made. Settings live in one preview session only. No production writes, payments or messages are enabled. Razorpay webhook delivery and WhatsApp business verification remain pending.
