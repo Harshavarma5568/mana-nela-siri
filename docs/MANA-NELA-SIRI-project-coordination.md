@@ -177,16 +177,32 @@ Use a separate branch, for example `feature/backend-shipping`. Commit only inten
 
 Update this section whenever work changes. Use ISO dates (YYYY-MM-DD).
 
-Phase 2.2 tooling is present. See [frontend validation](frontend-validation.md) for ESLint, scoped Prettier checks, Vitest, TypeScript, production build and GitHub Actions coverage. All 19 local currency and demo cart tests passed. Hosted CI and end-to-end behavior require separate verification.
+### Phase 3 frontend checkpoint (2026-12-26)
+
+Frontend implementation is complete through `52ee10d` on `feature/hari-frontend-v2`. [PR #3](https://github.com/Harshavarma5568/mana-nela-siri/pull/3) remains a draft. The storefront includes catalogue browsing, variant selection, cart persistence and API adapters. The separate owner workspace includes catalogue, inventory, order, report and settings views. These interfaces still require verification against the backend contracts in section 4.
+
+Only development builds enable simulated checkout, local order creation, mock shipping and payment previews, and the mock owner workspace. Production can display the sample catalogue and cart with commerce mode unset or `demo`. Checkout is unavailable in both cases. Direct navigation, stale history and form submission cannot create demo orders or show simulated confirmations. API mode retains its checkout restrictions. Production owner access remains locked.
+
+Latest reported validation at this checkpoint included 248 passing unit tests across 19 files, lint, formatting, TypeScript and successful production builds with commerce mode unset and set to `demo`. Chrome regressions passed for development checkout, production restrictions, direct navigation, history, stored data, catalogue, cart, owner isolation and logo requests. These local checks do not establish hosted CI status or live provider readiness.
 
 | Area | Owner | Current state and next verification |
 |---|---|---|
 | Brand and intro | Manikanta | Customer theme and product discovery updated. Chrome viewport and reduced-motion checks passed. Phase 2.7 uses muted Basava footage (2.3 s) and the original logo (0.7 s). See [validation notes](frontend-validation.md). |
 | Catalogue and cart | Manikanta | Variant selection, independent demo prices and [versioned migration](catalogue-contract.md) implemented. Verify real inventory against the API. |
-| Checkout and shipping | Both | Local online simulation only. Shipping payable, quote pending. Verify both quotes, weight boundaries, PIN restrictions and reservation expiry. |
-| Payments and orders | Both | Simulated payment and local order history. Test verification, duplicates, late events and reconciliation in Test Mode. |
-| Admin and notifications | Both | Local demo edits only. Verify owner access, inventory, reports and notification retries. |
+| Checkout and shipping | Both | Development preview only. Verify both shipping services, weight boundaries, PIN restrictions and reservation expiry. |
+| Payments and orders | Both | Development simulation and browser history only. Test verification, duplicates, late events and reconciliation in Razorpay Test Mode. |
+| Admin and notifications | Both | Development owner preview only. Verify server authorization, persisted edits, reports and WhatsApp delivery retries. |
 | Packing and tracking | Both | Packing animation unverified. Test transitions and unauthorized guest access. |
+
+### Phase 4 entry criteria and integration sequence
+
+Start each integration when both leads have approved its section 4 contract and the backend lead has provided a test endpoint, safe test data and the required access. Record open gaps and test results here before enabling dependent flows.
+
+1. Connect catalogue and cart to server prices, variant IDs and availability. Recheck saved carts against current inventory.
+2. Verify PIN eligibility and packed-weight shipping quotes. Revalidate totals and service selection during idempotent checkout. Test reservation expiry and concurrent orders.
+3. Exercise Razorpay in Test Mode. Verify server-side signatures, webhook delivery, retries, late captures and refunds. Show payment success only from verified server status.
+4. Verify owner authentication and authorization before enabling reads or writes. Connect fulfilment, guest tracking with access proof, reports and settings. Complete WhatsApp business verification and test notification delivery and retries.
+5. Before production release, verify staging journeys, access controls, customer data protection, provider configuration, monitoring and rollback. Require passing CI and reviewed PR approval. Shipping, Razorpay, WhatsApp and production deployment remain pending.
 
 ## 7. Decision and handoff log
 
@@ -194,6 +210,8 @@ Add new entries at the top. Include date, decision, owner and affected files/API
 
 | Date | Decision / update | Owner | References |
 |---|---|---|---|
+| 2026-12-26 | Restricted demo checkout to development and corrected Vite base handling for the logo preload and favicon. | Manikanta | `52ee10d` · `src/App.tsx`, `src/navigation.ts`, `src/navigation.test.ts`, `index.html` |
+| 2026-12-26 | Removed obsolete storefront demo administration. Retained the separate development owner workspace. | Manikanta | `da7003b` · storefront administration |
 | 2026-12-25 | Phase 2.8 added browser history, guest validation, demo order details and noindex metadata. | Manikanta | [Customer journey](frontend-validation.md) |
 | 2026-12-24 | Phase 2.6 introduced a mobile-first storefront theme and shared product cards. Admin retains its existing theme. | Manikanta | [Storefront checks](frontend-validation.md) |
 | 2026-12-24 | Phase 2.5 verified demo interactions in Chrome and fixed control names, focus, target sizes, contrast, reduced motion and favicon loading. | Manikanta | [Browser checks](frontend-validation.md) |
