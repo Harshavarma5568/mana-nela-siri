@@ -17,14 +17,14 @@ async function shutdown(signal: string): Promise<void> {
 
   server.close(async (serverError) => {
     if (serverError) {
-      console.error("HTTP server shutdown error:", serverError);
+      console.error("HTTP server shutdown error.");
     }
 
     try {
       await prisma.$disconnect();
       console.log("Database connection closed.");
-    } catch (error) {
-      console.error("Database disconnect error:", error);
+    } catch {
+      console.error("Database disconnect error.");
       process.exitCode = 1;
     }
 
@@ -44,7 +44,7 @@ process.on("SIGINT", () => {
   void shutdown("SIGINT");
 });
 
-server.on("error", (error) => {
-  console.error("HTTP server error:", error);
+server.on("error", () => {
+  console.error("HTTP server error.");
   process.exitCode = 1;
 });

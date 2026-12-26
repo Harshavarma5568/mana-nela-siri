@@ -7,12 +7,9 @@ const globalForPrisma = globalThis as unknown as {
 
 export const prisma =
   globalForPrisma.prisma ??
-  new PrismaClient({
-    log:
-      process.env.NODE_ENV === "development"
-        ? ["warn", "error"]
-        : ["error"],
-  });
+  // Formatted Prisma errors may include query arguments such as delivery
+  // addresses. Callers handle failures without logging request data.
+  new PrismaClient({ log: [] });
 
 if (process.env.NODE_ENV !== "production") {
   globalForPrisma.prisma = prisma;

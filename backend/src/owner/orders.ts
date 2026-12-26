@@ -87,7 +87,7 @@ const list = z.strictObject({
     .optional(),
 });
 const empty = z.strictObject({});
-const include = {
+export const include = {
   items: true,
   stockReservations: true,
   shippingQuote: {
@@ -123,7 +123,7 @@ const include = {
   shipment: { include: { trackingEvents: { orderBy: [{ occurredAt: "asc" }, { id: "asc" }] } } },
   fulfilmentEvents: { orderBy: { revision: "asc" } },
 } satisfies Prisma.OrderInclude;
-type Row = Prisma.OrderGetPayload<{ include: typeof include }>;
+export type Row = Prisma.OrderGetPayload<{ include: typeof include }>;
 
 function paid(o: Row) {
   const p = o.payments[0],
@@ -175,7 +175,7 @@ function paid(o: Row) {
   );
 }
 
-function index(o: Row) {
+export function index(o: Row) {
   const s = o.shipment;
   if (
     s &&
@@ -215,8 +215,8 @@ function held(o: Row) {
     "hold"
   );
 }
-const eligible = (o: Row) => paid(o) && index(o) >= 0 && !held(o);
-const service = (o: Row) => (o.shippingService === "PARCEL_RETAIL" ? "standard" : "express");
+export const eligible = (o: Row) => paid(o) && index(o) >= 0 && !held(o);
+export const service = (o: Row) => (o.shippingService === "PARCEL_RETAIL" ? "standard" : "express");
 const local = (d: Date) => new Date(d.getTime() + 19800000).toISOString();
 const day = (d: Date) => local(d).slice(0, 10);
 function history(o: Row) {

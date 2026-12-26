@@ -1,6 +1,7 @@
 import { Router, json, type Request, type RequestHandler, type ErrorRequestHandler } from "express";
 import { rateLimit } from "express-rate-limit";
 import cors from "cors";
+import { business } from "./business.js";
 import { operations } from "./orders.js";
 import { catalogue } from "./catalogue.js";
 import { z } from "zod";
@@ -92,8 +93,18 @@ export function adminRouter(policy = ownerPolicy(env)) {
   });
   router.use(cors({ origin: policy.origin, credentials: true,
     methods: ["GET","POST"], allowedHeaders: ["Content-Type","X-Admin-CSRF"] }));
+  router.use("/settings", json({limit:"20kb",inflate:false}));
   router.use("/catalogue", json({ limit: "32kb", inflate: false }));
   router.use(json({ limit: "4kb", inflate: false }));
+  router.all(["/login", "/session", "/logout", "/password"], (req, res, next) => {
+    if (Object.keys(req.query).length ||
+        (req.path.toLowerCase().startsWith("/logout") && req.body !== undefined &&
+         !z.strictObject({}).safeParse(req.body).success)) {
+      res.status(400).json({ error: "INVALID_INPUT" });
+      return;
+    }
+    next();
+  });
   router.post("/login", limit(5, 15 * 60000), async (req, res) => {
     if (!req.is("application/json") || req.get("X-Admin-CSRF") !== "login") {
       await audit("CSRF_DENIED");
@@ -132,6 +143,7 @@ export function adminRouter(policy = ownerPolicy(env)) {
     res.json({ status: "unauthorized" });
   });
 
+  router.use(business);
   router.use(operations);
   router.use(catalogue);
   router.use((_req, res) => { res.status(404).json({ status: "unauthorized" }); });

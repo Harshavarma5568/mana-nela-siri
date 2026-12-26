@@ -288,8 +288,12 @@ export async function recordVerifiedGatewayRefund(
             gatewayStatus: effectiveStatus,
             reconciliationStatus,
             gatewayCreatedAt,
+            // First local observation of a verified processed refund.
+            processedAt: effectiveStatus === GatewayRefundStatus.PROCESSED ? new Date() : null,
           },
           update: {
+            ...(gatewayStatusChanged && effectiveStatus === GatewayRefundStatus.PROCESSED
+              ? { processedAt: new Date() } : {}),
             gatewayStatus: effectiveStatus,
             reconciliationStatus,
           },

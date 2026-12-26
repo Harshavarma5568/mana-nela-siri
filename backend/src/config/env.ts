@@ -80,7 +80,7 @@ const result = envSchema.safeParse(process.env);
 if (!result.success) {
   console.error(
     "Invalid environment configuration:",
-    result.error.flatten()
+    Object.keys(result.error.flatten().fieldErrors)
   );
   process.exit(1);
 }

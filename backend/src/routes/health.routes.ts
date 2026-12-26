@@ -25,8 +25,8 @@ healthRouter.get("/ready", async (_req, res) => {
       database: "connected",
       timestamp: new Date().toISOString()
     });
-  } catch (error) {
-    console.error("Readiness check failed:", error);
+  } catch {
+    console.error("Readiness check failed.");
 
     res.status(503).json({
       success: false,

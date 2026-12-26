@@ -234,7 +234,7 @@ function toFields(v: ProductVariant) {
   };
 }
 
-async function stockRows(tx: Tx, variants: ProductVariant[]) {
+export async function stockRows(tx: Tx, variants: ProductVariant[]) {
   const sums = await tx.stockReservation.groupBy({
     by: ["productVariantId"],
     where: { productVariantId: { in: variants.map((v) => v.id) }, status: "ACTIVE" },

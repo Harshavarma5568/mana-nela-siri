@@ -67,6 +67,11 @@ enum NotificationStatus {
   PENDING
   SENT
   FAILED
+  CLAIMED
+  SENDING
+  ACCEPTED
+  DELIVERED
+  REVIEW
 }
 
 enum StockReservationStatus {
@@ -485,14 +490,41 @@ model StockMovement {
   @@index([productVariantId, createdAt])
 }
 
+model BusinessSettings {
+  id Int @id
+  revision Int @default(1)
+  content Json
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+}
+
+model NoticeEvent {
+  id String @id @default(cuid())
+  noticeId String
+  notice NotificationLog @relation(fields:[noticeId], references:[id], onDelete:Restrict)
+  status NotificationStatus
+  version Int
+  dedupe String? @unique
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@unique([noticeId,version])
+}
+
 model NotificationLog {
+  allocationId String? @unique
+  allocation OrderPaymentAllocation? @relation(fields:[allocationId], references:[id], onDelete:Restrict)
+  events NoticeEvent[]
+  version Int @default(1)
+  attempts Int @default(0)
+  lease String?
+  leaseUntil DateTime? @db.Timestamptz(3)
+  nextAttempt DateTime @default(now()) @db.Timestamptz(3)
+  @@index([status,nextAttempt])
   id          String             @id @default(cuid())
   orderId     String?
   channel     NotificationChannel
   status      NotificationStatus @default(PENDING)
   recipient   String
   template    String
-  providerId  String?
+  providerId  String? @unique
   error       String?            @db.Text
 
   order       Order?             @relation(fields: [orderId], references: [id], onDelete: SetNull)
@@ -573,6 +605,7 @@ model StockReservation {
 }
 
 model OrderPaymentAllocation {
+  notice NotificationLog?
   paidNoticePending Boolean @default(true)
   @@index([paidNoticePending, allocatedAt])
   id                String                  @id @default(cuid())
