@@ -124,13 +124,7 @@ async function markProcessed(event: ClaimedWebhook): Promise<void> {
 }
 
 
-async function markFailed(
-  event: ClaimedWebhook,
-  error: unknown,
-): Promise<void> {
-  const message =
-    error instanceof Error ? error.message : String(error);
-
+async function markFailed(event: ClaimedWebhook): Promise<void> {
   const terminal = event.processingAttempts >= MAX_WEBHOOK_ATTEMPTS;
   const retryAt = new Date(
     Date.now() + getWebhookRetryDelay(event.processingAttempts),
@@ -144,7 +138,7 @@ async function markFailed(
     },
     data: {
       processingStatus: "FAILED",
-      processingError: message.slice(0, 8_000),
+      processingError: terminal ? "RETRY_LIMIT_REACHED" : "PROCESSING_FAILED",
       lockedUntil: terminal ? null : retryAt,
     },
   });
@@ -186,12 +180,10 @@ async function processClaimedWebhook(
             `[webhook-worker] Lease lost for event ${event.id}.\n`,
           );
         }
-      } catch (error) {
+      } catch {
         leaseLost = true;
         process.stderr.write(
-          `[webhook-worker] Lease renewal failed for ${event.id}: ${
-            error instanceof Error ? error.message : String(error)
-          }\n`,
+          "[webhook-worker] Lease renewal failed.\n",
         );
       }
     })().finally(() => {
@@ -220,7 +212,7 @@ async function processClaimedWebhook(
       `[webhook-worker] Processed event ${event.id} ` +
       `(attempt ${event.processingAttempts}).\n`,
     );
-  } catch (error) {
+  } catch {
     clearInterval(heartbeatTimer);
     if (heartbeatInFlight) {
       await heartbeatInFlight;
@@ -234,11 +226,10 @@ async function processClaimedWebhook(
     }
 
     try {
-      await markFailed(event, error);
+      await markFailed(event);
     } catch (recordError) {
       process.stderr.write(
-        `[webhook-worker] Failed to record event failure ${event.id}: ` +
-        `${recordError instanceof Error ? recordError.message : String(recordError)}\n`,
+        "[webhook-worker] Failure recording unavailable.\n",
       );
       throw recordError;
     }
@@ -257,11 +248,9 @@ async function runWorker(): Promise<void> {
         await processClaimedWebhook(event);
         continue;
       }
-    } catch (error) {
+    } catch {
       process.stderr.write(
-        `[webhook-worker] Loop error: ${
-          error instanceof Error ? error.message : String(error)
-        }\n`,
+        "[webhook-worker] Polling failed.\n",
       );
     }
 
@@ -283,14 +272,17 @@ process.once("SIGTERM", () => {
 
 try {
   await runWorker();
-} catch (error) {
+} catch {
   process.stderr.write(
-    `[webhook-worker] Fatal error: ${
-      error instanceof Error ? error.stack ?? error.message : String(error)
-    }\n`,
+    "[webhook-worker] Worker stopped unexpectedly.\n",
   );
   process.exitCode = 1;
 } finally {
-  await prisma.$disconnect();
-  process.stdout.write("[webhook-worker] Database connection closed.\n");
+  try {
+    await prisma.$disconnect();
+    process.stdout.write("[webhook-worker] Database connection closed.\n");
+  } catch {
+    process.stderr.write("[webhook-worker] Disconnect failed.\n");
+    process.exitCode = 1;
+  }
 }

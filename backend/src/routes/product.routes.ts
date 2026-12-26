@@ -1,4 +1,4 @@
-﻿import { Router } from "express";
+import { Router, type ErrorRequestHandler } from "express";
 import { z } from "zod";
 
 import {
@@ -14,12 +14,35 @@ const slugSchema = z
   .max(160)
   .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
 
+const nonblank = z.string().regex(/\S/);
+const productSchema = z.object({
+  id: nonblank,
+  name: nonblank,
+  slug: slugSchema,
+  description: z.string().nullable(),
+  sortOrder: z.int(),
+  images: z.array(z.object({
+    id: nonblank,
+    imageUrl: z.string(),
+    altText: z.string().nullable(),
+    sortOrder: z.int(),
+  })),
+  variants: z.array(z.object({
+    id: nonblank,
+    sku: nonblank,
+    packLabel: nonblank,
+    pricePaise: z.int().positive(),
+    compareAtPricePaise: z.int().nonnegative().nullable(),
+    stockQuantity: z.int().nonnegative(),
+  })),
+});
+
 router.get("/", async (_req, res) => {
   const products = await listActiveProducts();
 
   res.status(200).json({
     success: true,
-    data: products,
+    data: z.array(productSchema).parse(products),
   });
 });
 
@@ -46,8 +69,17 @@ router.get("/:slug", async (req, res) => {
 
   res.status(200).json({
     success: true,
-    data: product,
+    data: productSchema.extend({ slug: z.literal(parsedSlug.data) }).parse(product),
   });
 });
+
+// Express rejects malformed percent escapes before the slug handler runs.
+router.use(((error, _req, res, next) => {
+  if (error instanceof URIError && "status" in error && error.status === 400) {
+    res.status(400).json({ success: false, message: "Invalid product slug." });
+    return;
+  }
+  next(error);
+}) satisfies ErrorRequestHandler);
 
 export default router;

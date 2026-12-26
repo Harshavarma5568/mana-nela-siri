@@ -4,7 +4,7 @@ import {
   StockReservationStatus,
 } from "@prisma/client";
 
-import { InventoryError } from "./inventory.service.js";
+import { InventoryError, inventoryTime } from "./inventory.service.js";
 
 /**
  * Consumes active reservations using a transaction owned by the caller.
@@ -22,7 +22,11 @@ export async function consumeOrderReservationsInTransaction(
 
   const order = await tx.order.findUnique({
     where: { id: orderId },
-    select: { status: true },
+    select: {
+      status: true,
+      paymentAllocation: { select: { id: true } },
+      items: { select: { productVariantId: true, quantity: true } },
+    },
   });
 
   if (!order) {
@@ -33,6 +37,15 @@ export async function consumeOrderReservationsInTransaction(
     where: { orderId },
     orderBy: { productVariantId: "asc" },
   });
+
+  // The unique allocation must exist in this transaction before confirmation.
+  const quantities = new Map(reservations.map(r => [r.productVariantId, r.quantity]));
+  if (!order.paymentAllocation || quantities.size !== order.items.length ||
+      new Set(order.items.map(i => i.productVariantId)).size !== order.items.length ||
+      order.items.some(i => !i.productVariantId || i.quantity <= 0 ||
+        quantities.get(i.productVariantId) !== i.quantity)) {
+    throw new InventoryError("Incomplete allocated inventory.", "RESERVATION_NOT_AVAILABLE");
+  }
 
   if (
     order.status === OrderStatus.CONFIRMED &&
@@ -54,7 +67,7 @@ export async function consumeOrderReservationsInTransaction(
     );
   }
 
-  const now = new Date();
+  const now = await inventoryTime(tx);
 
   for (const reservation of reservations) {
     const updated = await tx.stockReservation.updateMany({

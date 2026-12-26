@@ -1,4 +1,5 @@
 import { prisma } from "../config/prisma.js";
+import { resolveWebhookOwnership, webhookEntity } from "../services/razorpay-webhook-ownership.js";
 import { isRefundBlockingAllocation } from "./webhook-refund-policy.js";
 import { razorpay, razorpayConfigured } from "../config/razorpay.js";
 
@@ -28,35 +29,19 @@ export class WebhookProcessorError extends Error {
   }
 }
 
-function isObject(value: unknown): value is JsonObject {
-  return (
-    value !== null &&
-    typeof value === "object" &&
-    !Array.isArray(value)
-  );
-}
-
 function getGatewayEntity(
   payload: unknown,
   key: "payment" | "refund",
 ): JsonObject {
-  if (!isObject(payload)) {
-    throw new WebhookProcessorError(
-      "Webhook payload is invalid.",
-      "INVALID_WEBHOOK_PAYLOAD",
-    );
-  }
-
-  const container = payload[key];
-
-  if (!isObject(container) || !isObject(container.entity)) {
+  const entity = webhookEntity(payload, key);
+  if (!entity) {
     throw new WebhookProcessorError(
       `Webhook ${key} entity is missing.`,
       "WEBHOOK_ENTITY_MISSING",
     );
   }
 
-  return container.entity;
+  return entity;
 }
 
 function requiredString(
@@ -132,6 +117,7 @@ function toVerifiedRefund(
 
 async function recordAllGatewayRefunds(
   paymentId: string,
+  localPaymentId: string,
 ): Promise<boolean> {
   if (!razorpay) {
     throw new WebhookProcessorError(
@@ -172,6 +158,7 @@ async function recordAllGatewayRefunds(
 
       const recordedRefund = await recordVerifiedGatewayRefund(
         toVerifiedRefund(refund),
+        localPaymentId,
       );
 
       if (isRefundBlockingAllocation(recordedRefund)) {
@@ -193,6 +180,7 @@ async function recordAllGatewayRefunds(
 }
 async function processCapturedPayment(
   gatewayPaymentId: string,
+  localPaymentId: string,
 ): Promise<void> {
   if (!razorpayConfigured || !razorpay) {
     throw new WebhookProcessorError(
@@ -240,6 +228,7 @@ async function processCapturedPayment(
   }
 
   if (
+    paymentRecord.id !== localPaymentId ||
     paymentRecord.gatewayOrderId !== gatewayPayment.order_id ||
     paymentRecord.amountPaise !== gatewayPayment.amount ||
     paymentRecord.currency !== gatewayPayment.currency
@@ -257,6 +246,7 @@ async function processCapturedPayment(
 
   const hasBlockingRefund = await recordAllGatewayRefunds(
     gatewayPayment.id,
+    localPaymentId,
   );
 
   if (
@@ -274,6 +264,7 @@ async function processCapturedPayment(
 async function processPaymentEvent(
   eventType: string,
   payload: unknown,
+  localPaymentId: string,
 ): Promise<void> {
   if (!razorpayConfigured || !razorpay) {
     throw new WebhookProcessorError(
@@ -311,7 +302,7 @@ async function processPaymentEvent(
     gatewayPayment.status === "captured" &&
     gatewayPayment.captured === true
   ) {
-    await processCapturedPayment(gatewayPaymentId);
+    await processCapturedPayment(gatewayPaymentId, localPaymentId);
     return;
   }
 
@@ -328,6 +319,7 @@ async function processPaymentEvent(
 
 async function processRefundEvent(
   payload: unknown,
+  localPaymentId: string,
 ): Promise<void> {
   if (!razorpayConfigured || !razorpay) {
     throw new WebhookProcessorError(
@@ -359,10 +351,11 @@ async function processRefundEvent(
 
   const recordedRefund = await recordVerifiedGatewayRefund(
     toVerifiedRefund(refund),
+    localPaymentId,
   );
 
   if (recordedRefund.gatewayStatus === "FAILED") {
-    await processCapturedPayment(paymentId);
+    await processCapturedPayment(paymentId, localPaymentId);
   }
 }
 
@@ -406,10 +399,22 @@ export async function processRazorpayWebhookEvent(
     );
   }
 
+  const ownership = await resolveWebhookOwnership(event.eventType, event.payload);
+  if (ownership.status === "unsupported") {
+    return { eventType: event.eventType, outcome: "IGNORED" };
+  }
+  if (ownership.status !== "local") {
+    const failed = ownership.status === "lookup_failed";
+    throw new WebhookProcessorError(
+      failed ? "Webhook ownership lookup failed." : "Webhook ownership unresolved.",
+      failed ? "OWNERSHIP_LOOKUP_FAILED" : "OWNERSHIP_UNRESOLVED",
+    );
+  }
+
   switch (event.eventType) {
     case "payment.captured":
     case "payment.failed":
-      await processPaymentEvent(event.eventType, event.payload);
+      await processPaymentEvent(event.eventType, event.payload, ownership.paymentId);
       return {
         eventType: event.eventType,
         outcome: "PROCESSED",
@@ -418,7 +423,7 @@ export async function processRazorpayWebhookEvent(
     case "refund.created":
     case "refund.processed":
     case "refund.failed":
-      await processRefundEvent(event.payload);
+      await processRefundEvent(event.payload, ownership.paymentId);
       return {
         eventType: event.eventType,
         outcome: "PROCESSED",

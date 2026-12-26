@@ -3,8 +3,9 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DATABASE_URL_UNPOOLED")
 }
 
 enum OrderStatus {
@@ -66,6 +67,11 @@ enum NotificationStatus {
   PENDING
   SENT
   FAILED
+  CLAIMED
+  SENDING
+  ACCEPTED
+  DELIVERED
+  REVIEW
 }
 
 enum StockReservationStatus {
@@ -91,7 +97,51 @@ enum StockMovementType {
   RESERVATION_RELEASE
 }
 
+enum ShippingService {
+  PARCEL_RETAIL
+  SPEED_POST_PARCEL_RETAIL
+}
+
+enum ShipmentStatus {
+  PENDING_PACKING
+  PACKED
+  BOOKED
+  IN_TRANSIT
+  OUT_FOR_DELIVERY
+  DELIVERED
+  EXCEPTION
+  RETURNED
+  CANCELLED
+}
+
+enum TrackingEventSource {
+  MANUAL
+  INDIA_POST
+}
+
+model CatalogueRevision {
+  id Int @id
+  revision Int @default(0)
+}
+
+model Category {
+  id String @id @default(cuid())
+  name String
+  slug String @unique
+  visible Boolean
+  archived Boolean @default(false)
+  sortOrder Int
+  products Product[]
+}
+
 model Product {
+  categoryId String
+  category Category @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  status String @default("Draft")
+  seoTitle String @default("")
+  seoDescription String @default("")
+  catalogueVersion Int @default(0)
+
   id          String   @id @default(cuid())
   name        String
   slug        String   @unique
@@ -123,6 +173,8 @@ model ProductImage {
 }
 
 model ProductVariant {
+  capacityMl Int?
+  threshold Int @default(0)
   id                 String   @id @default(cuid())
   productId          String
   sku                String   @unique
@@ -131,6 +183,11 @@ model ProductVariant {
   compareAtPricePaise Int?
   stockQuantity      Int      @default(0)
   isActive           Boolean  @default(false)
+
+  unitShippingWeightGrams Int?
+  unitLengthMm            Int?
+  unitWidthMm             Int?
+  unitHeightMm            Int?
 
   product            Product  @relation(fields: [productId], references: [id], onDelete: Restrict)
   orderItems         OrderItem[]
@@ -189,11 +246,58 @@ model ShippingPincode {
   updatedAt        DateTime @updatedAt @db.Timestamptz(3)
 }
 
+model ShippingQuote {
+  id                       String         @id @default(cuid())
+  quoteGroupId             String
+  service                  ShippingService
+  destinationPincode       String
+  actualWeightGrams        Int
+  volumetricWeightGrams    Int
+  chargeableWeightGrams    Int
+  parcelLengthMm           Int?
+  parcelWidthMm            Int?
+  parcelHeightMm           Int?
+  packagingWeightGrams     Int?
+  shippingFeePaise         Int?
+  isAvailable              Boolean        @default(false)
+  unavailableReason        String?
+  tariffVersion            String
+  tariffSource             String
+  estimatedDeliveryMinDays Int?
+  estimatedDeliveryMaxDays Int?
+  expiresAt                DateTime       @db.Timestamptz(3)
+
+  order                    Order?
+
+  createdAt                DateTime       @default(now()) @db.Timestamptz(3)
+
+  @@index([quoteGroupId])
+  @@index([destinationPincode, expiresAt])
+}
+
+model FulfilmentEvent {
+  revision Int @id
+  orderId String
+  key String @unique
+  fingerprint String
+  actor String
+  stage String
+  date String
+  note String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  order Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  @@index([orderId, revision])
+}
+
 model Order {
+  fulfilmentEvents FulfilmentEvent[]
   id                  String      @id @default(cuid())
   orderNumber         String      @unique
   checkoutIdempotencyKey String   @unique
   customerId          String?
+  shippingQuoteId     String?     @unique
+  shippingService     ShippingService?
   status              OrderStatus @default(PENDING_PAYMENT)
 
   customerName        String
@@ -211,6 +315,8 @@ model Order {
   totalPaise          Int
 
   customer            Customer?   @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  shippingQuote       ShippingQuote? @relation(fields: [shippingQuoteId], references: [id], onDelete: Restrict)
+  shipment            Shipment?
   items               OrderItem[]
   payments            Payment[]
   paymentAllocation  OrderPaymentAllocation?
@@ -223,6 +329,50 @@ model Order {
   @@index([customerId])
   @@index([status, createdAt])
   @@index([pincode])
+}
+
+model Shipment {
+  id                      String         @id @default(cuid())
+  orderId                 String         @unique
+  service                 ShippingService
+  status                  ShipmentStatus @default(PENDING_PACKING)
+
+  originPostOffice        String         @default("Autonagar Post Office")
+  originPincode           String         @default("500070")
+  destinationPincode      String
+
+  packedWeightGrams       Int?
+  lengthMm                Int?
+  widthMm                 Int?
+  heightMm                Int?
+
+  bookingChargePaise      Int?
+  consignmentNumber       String?        @unique
+  bookedAt                DateTime?      @db.Timestamptz(3)
+
+  order                   Order          @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  trackingEvents          TrackingEvent[]
+
+  createdAt               DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt               DateTime       @updatedAt @db.Timestamptz(3)
+
+  @@index([status, createdAt])
+}
+
+model TrackingEvent {
+  id              String              @id @default(cuid())
+  shipmentId      String
+  source          TrackingEventSource @default(MANUAL)
+  eventCode       String?
+  description     String
+  location        String?
+  occurredAt      DateTime            @db.Timestamptz(3)
+
+  shipment        Shipment            @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+
+  createdAt       DateTime            @default(now()) @db.Timestamptz(3)
+
+  @@index([shipmentId, occurredAt])
 }
 
 model OrderItem {
@@ -323,6 +473,9 @@ model WebhookEvent {
 }
 
 model StockMovement {
+  adjustmentKey String? @unique
+  adjustment Json?
+  revision Int? @unique
   id               String            @id @default(cuid())
   productVariantId String
   movementType     StockMovementType
@@ -337,14 +490,41 @@ model StockMovement {
   @@index([productVariantId, createdAt])
 }
 
+model BusinessSettings {
+  id Int @id
+  revision Int @default(1)
+  content Json
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+}
+
+model NoticeEvent {
+  id String @id @default(cuid())
+  noticeId String
+  notice NotificationLog @relation(fields:[noticeId], references:[id], onDelete:Restrict)
+  status NotificationStatus
+  version Int
+  dedupe String? @unique
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@unique([noticeId,version])
+}
+
 model NotificationLog {
+  allocationId String? @unique
+  allocation OrderPaymentAllocation? @relation(fields:[allocationId], references:[id], onDelete:Restrict)
+  events NoticeEvent[]
+  version Int @default(1)
+  attempts Int @default(0)
+  lease String?
+  leaseUntil DateTime? @db.Timestamptz(3)
+  nextAttempt DateTime @default(now()) @db.Timestamptz(3)
+  @@index([status,nextAttempt])
   id          String             @id @default(cuid())
   orderId     String?
   channel     NotificationChannel
   status      NotificationStatus @default(PENDING)
   recipient   String
   template    String
-  providerId  String?
+  providerId  String? @unique
   error       String?            @db.Text
 
   order       Order?             @relation(fields: [orderId], references: [id], onDelete: SetNull)
@@ -364,6 +544,7 @@ model AdminUser {
   role         AdminRole @default(STAFF)
   isActive     Boolean   @default(true)
 
+  sessions     AdminSession[]
   auditLogs    AuditLog[]
   approvedPaymentAllocations OrderPaymentAllocation[] @relation("PaymentAllocationApprovedBy")
 reviewedPayments Payment[] @relation("PaymentReviewedBy")
@@ -371,6 +552,18 @@ reviewedPayments Payment[] @relation("PaymentReviewedBy")
   reviewedRefunds  Refund[]  @relation("RefundReviewedBy")
   createdAt    DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt    DateTime  @updatedAt @db.Timestamptz(3)
+}
+
+model AdminSession {
+  tokenHash     String    @id
+  adminId       String
+  createdAt     DateTime  @default(now()) @db.Timestamptz(3)
+  idleExpiresAt DateTime  @db.Timestamptz(3)
+  expiresAt     DateTime  @db.Timestamptz(3)
+  admin         AdminUser @relation(fields: [adminId], references: [id], onDelete: Cascade)
+
+  @@index([adminId])
+  @@index([expiresAt])
 }
 
 model AuditLog {
@@ -412,6 +605,9 @@ model StockReservation {
 }
 
 model OrderPaymentAllocation {
+  notice NotificationLog?
+  paidNoticePending Boolean @default(true)
+  @@index([paidNoticePending, allocatedAt])
   id                String                  @id @default(cuid())
   orderId           String                  @unique
   paymentCaptureId  String                  @unique

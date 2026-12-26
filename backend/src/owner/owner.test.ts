@@ -1,0 +1,501 @@
+import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+import { once } from "node:events";
+import test, { mock } from "node:test";
+import express from "express";
+import { digest, hashPassword, matchesPassword, ownerPolicy } from "./security.js";
+
+const origin = "https://owner.example.test";
+const settings = { NODE_ENV: "production", ADMIN_ORIGIN: origin };
+const password = randomBytes(24).toString("hex");
+const credentials = { email: "owner@example.test", password };
+const initial = { id: "owner", email: credentials.email, passwordHash: await hashPassword(password),
+  role: "OWNER", isActive: true };
+let user: typeof initial | null = null;
+const sessions = new Map<string, any>();
+const events: any[] = [];
+let locked = false;
+const db = {
+  adminUser: {
+    findUnique: ({where}: any) => user && (where.email === user.email || where.id === user.id) ? {...user} : null,
+    findFirst: () => user,
+    updateMany({where,data}: any) {
+      if (!user || user.passwordHash !== where.passwordHash) return {count:0};
+      Object.assign(user,data);
+      return {count:1};
+    },
+    create({data}: any) {
+      assert.ok(locked);
+      assert.equal(user,null);
+      return user = {id:"new",...data};
+    },
+  },
+  auditLog: { create: ({data}: any) => events.push(data) },
+  $transaction: (work: (tx: unknown) => unknown) => work(db),
+  $queryRaw(strings: TemplateStringsArray, key: string) {
+    const sql = strings.join("?");
+    if (sql.includes('FROM "AdminUser"')) return [{id:key}];
+    assert.match(sql,/FROM "AdminSession"/);
+    return sessions.has(key) ? [sessions.get(key)] : [];
+  },
+  $executeRaw(strings: TemplateStringsArray,...args: any[]) {
+    const sql = strings.join("?");
+    if (sql.startsWith("LOCK TABLE")) { locked = true; return 0; }
+    if (sql.startsWith("INSERT")) {
+      const [key,adminId,idleExpiresAt,expiresAt] = args;
+      sessions.set(key,{adminId,idleExpiresAt,expiresAt});
+    } else if (sql.startsWith("UPDATE")) {
+      const [idle,key] = args;
+      if (!sessions.has(key)) return 0;
+      sessions.get(key).idleExpiresAt = idle;
+    } else if (sql.includes('WHERE "adminId"')) {
+      for (const [key,s] of sessions)
+        if (s.adminId === args[0] && (args.length === 1 || s.idleExpiresAt <= args[1] || key === args[2]))
+          sessions.delete(key);
+    } else {
+      assert.match(sql,/DELETE FROM "AdminSession"/);
+      sessions.delete(args[0]);
+    }
+    return 1;
+  },
+};
+mock.module(new URL("../config/prisma.ts",import.meta.url),{namedExports:{prisma:db}});
+mock.module(new URL("../config/env.ts",import.meta.url),{namedExports:{env:settings}});
+const { adminRouter } = await import("./routes.js");
+const { provisionOwner } = await import("./provision.js");
+const app = express();
+let client = 0;
+app.use((req,_res,next) => {
+  Object.defineProperty(req,"ip",{value:"192.0.2." + client});
+  next();
+});
+app.use("/disabled",adminRouter(null));
+app.use("/api/admin",adminRouter());
+const server = app.listen(0,"127.0.0.1");
+test.before(async () => { if (!server.listening) await once(server,"listening"); });
+test.after(() => { server.close(); });
+test.beforeEach(() => {
+  client++;
+  sessions.clear();
+  events.length = 0;
+  user = {...initial};
+  locked = false;
+});
+
+async function call(path: string, status: number, body?: unknown, cookie = "", csrf = "login",
+    site = origin, method = body ? "POST" : "GET") {
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
+  const prefix = path === "disabled" ? "/disabled/" : "/api/admin/";
+  const response = await fetch("http://127.0.0.1:" + address.port + prefix + path,{
+    method, headers: {Origin:site,Cookie:cookie,"Content-Type":"application/json","X-Admin-CSRF":csrf,
+      "Access-Control-Request-Method":"POST"},
+    body: JSON.stringify(body),
+  });
+  assert.equal(response.status,status);
+  assert.equal(response.headers.get("cache-control"),"no-store");
+  const set = response.headers.get("set-cookie") ?? "";
+  const data = status === 204 ? null : await response.json() as any;
+  return {data, set, cookie:set.split(";")[0], headers:response.headers};
+}
+const login = () => call("login",200,credentials);
+
+test("login issues a hashed opaque session and frontend-compatible owner payload",async () => {
+  const before = Date.now();
+  const {data,cookie,set,headers} = await login();
+  assert.match(initial.passwordHash,/^\$argon2id\$v=19\$m=65536,t=3,p=1\$/);
+  assert.match(cookie,/^__Host-mns-owner=[\w-]{43}$/);
+  for (const flag of ["HttpOnly","Secure","SameSite=Strict","Path=/","Expires="]) assert.ok(set.includes(flag));
+  assert.ok(!set.includes("Domain="));
+  assert.equal(headers.get("access-control-allow-origin"),origin);
+  assert.equal(headers.get("access-control-allow-credentials"),"true");
+  const raw = cookie.split("=")[1];
+  assert.ok(sessions.has(digest(raw)) && !sessions.has(raw));
+  assert.equal(data.status,"active");
+  assert.equal(data.role,"owner");
+  assert.equal(data.ownerId,user!.id);
+  assert.ok(data.expiresAt >= before + 1800000 && data.expiresAt <= Date.now()+1800000);
+  assert.ok(sessions.get(digest(raw)).expiresAt.getTime() >= before + 28800000);
+  const lookup = await call("session",200,undefined,cookie);
+  assert.equal(lookup.data.csrfToken,data.csrfToken);
+  assert.ok(!JSON.stringify(data).includes(raw));
+});
+
+test("unknown, incorrect, disabled and non-owner credentials look alike",async () => {
+  const expected = {status:"unauthorized"};
+  for (const input of [{...credentials,email:"other@example.test"},{...credentials,password:"wrong"}])
+    assert.deepEqual((await call("login",401,input)).data,expected);
+  user!.isActive = false;
+  assert.deepEqual((await call("login",401,credentials)).data,expected);
+  user!.isActive = true;
+  user!.role = "ADMIN";
+  assert.deepEqual((await call("login",401,credentials)).data,expected);
+  assert.equal(sessions.size,0);
+});
+
+test("anonymous, invalid and duplicate cookies cannot authorize",async () => {
+  await call("session",401);
+  await call("session",401,undefined,"__Host-mns-owner=" + "x".repeat(43));
+  const {cookie} = await login();
+  await call("session",401,undefined,cookie + "; " + cookie);
+  await call("register",401,{});
+});
+
+test("login rotates and revokes the presented session",async () => {
+  const first = await login();
+  const second = await call("login",200,credentials,first.cookie);
+  assert.notEqual(first.cookie,second.cookie);
+  await call("session",401,undefined,first.cookie);
+  await call("logout",403,{},second.cookie,first.data.csrfToken);
+});
+
+for (const field of ["idleExpiresAt","expiresAt"]) {
+  test(field + " cannot be revived",async () => {
+    const {cookie} = await login();
+    sessions.values().next().value[field] = new Date(Date.now()-1);
+    assert.equal((await call("session",401,undefined,cookie)).data.status,"expired");
+    assert.equal(sessions.size,0);
+  });
+}
+test("idle refresh is capped by the absolute deadline",async () => {
+  const {cookie} = await login();
+  const deadline = Date.now()+30000;
+  sessions.values().next().value.expiresAt = new Date(deadline);
+  assert.equal((await call("session",200,undefined,cookie)).data.expiresAt,deadline);
+});
+
+for (const change of [{role:"STAFF"},{isActive:false}]) {
+  test("session rejects account change " + Object.keys(change)[0],async () => {
+    const {cookie} = await login();
+    Object.assign(user!,change);
+    await call("session",403,undefined,cookie);
+    assert.equal(sessions.size,0);
+  });
+}
+
+test("origin, preflight and CSRF controls protect login and logout",async () => {
+  const denied = await call("login",403,credentials,"","login",origin+".invalid");
+  assert.equal(denied.headers.get("access-control-allow-origin"),null);
+  await call("login",403,credentials,"","login","null");
+  await call("login",403,credentials,"","");
+  const preflight = await call("login",204,undefined,"","login",origin,"OPTIONS");
+  assert.equal(preflight.headers.get("access-control-allow-credentials"),"true");
+  const {cookie,data} = await login();
+  await call("logout",403,{},cookie,"bad");
+  const loggedOut = await call("logout",200,{},cookie,data.csrfToken);
+  assert.equal(loggedOut.data.status,"unauthorized");
+  assert.match(loggedOut.set,/Expires=.*1970/);
+  await call("session",401,undefined,cookie);
+});
+
+test("password change requires current password and revokes every session",async () => {
+  const first = await login();
+  const second = await login();
+  const newPassword = randomBytes(24).toString("hex");
+  await call("password",400,{currentPassword:"wrong",newPassword},first.cookie,first.data.csrfToken);
+  assert.equal(sessions.size,2);
+  await call("password",200,{currentPassword:password,newPassword},first.cookie,first.data.csrfToken);
+  assert.equal(sessions.size,0);
+  await call("session",401,undefined,second.cookie);
+  assert.ok(await matchesPassword(user!.passwordHash,newPassword));
+  assert.ok(events.some(e => e.action === "OWNER_PASSWORD_CHANGED"));
+  const log = JSON.stringify(events);
+  for (const sensitive of [password,newPassword,credentials.email,first.cookie.split("=")[1],
+    first.data.csrfToken,user!.passwordHash]) assert.ok(!log.includes(sensitive));
+});
+
+test("login throttles even malformed attempts",async () => {
+  for (let i=0;i<5;i++) await call("login",401,{});
+  await call("login",429,credentials);
+});
+
+test("production fails closed for missing or unsafe settings",async () => {
+  for (const value of ["","*","http://localhost","https://example.test/path","null"])
+    assert.equal(ownerPolicy({...settings,ADMIN_ORIGIN:value}),null);
+  assert.equal(ownerPolicy({...settings,ADMIN_IDLE_MINUTES:"0"}),null);
+  assert.equal(ownerPolicy({...settings,ADMIN_ABSOLUTE_MINUTES:"10"}),null);
+  await call("disabled",503);
+});
+
+test("explicit bootstrap refuses weak passwords and existing owners",async () => {
+  const input = {...credentials,name:"Test"};
+  await assert.rejects(provisionOwner({...input,password:"weak"}));
+  user!.isActive = false;
+  await assert.rejects(provisionOwner(input));
+  user = null;
+  await provisionOwner(input);
+  const created = user as typeof initial | null;
+  assert.equal(created?.role,"OWNER");
+  assert.notEqual(created?.passwordHash,password);
+  assert.ok(!JSON.stringify(events).includes(password));
+  await assert.rejects(provisionOwner(input));
+});
+
+test("catalogue and inventory require owner, approved origin and CSRF", async () => {
+  for (const path of ["catalogue", "inventory", "products", "products/a", "inventory/movements"])
+    await call(path, 401);
+  const { cookie, data } = await login();
+  await call("catalogue", 403, {}, cookie, "wrong");
+  await call("catalogue", 403, {}, cookie, data.csrfToken, "https://invalid.test");
+  await call("inventory?limit=101", 400, undefined, cookie);
+  await call("products?page=-1", 400, undefined, cookie);
+  user!.role = "STAFF";
+  await call("catalogue", 403, {}, cookie, data.csrfToken);
+});
+
+test("mock owner transport, publication, inventory, conflicting checkout and rollback", async (t) => {
+  const { cookie, data } = await login();
+  const { listActiveProducts } = await import("../services/product.service.js");
+  let state = {
+    revision: 0,
+    categories: [] as any[],
+    products: [] as any[],
+    variants: [] as any[],
+    movements: [] as any[],
+    holds: [] as any[],
+    orders: [] as any[],
+    audit: [] as any[],
+  };
+  let race = false,
+    failAudit = false;
+  const original = { ...db };
+  t.after(() => {
+    Object.assign(db, original);
+  });
+  function unique(ok: boolean) {
+    if (!ok) throw Object.assign(new Error(), { code: "P2002" });
+  }
+  const aggregate = (p: any) => ({
+    ...p,
+    category: state.categories.find((c) => c.id === p.categoryId),
+    variants: state.variants.filter((v) => v.productId === p.id),
+  });
+  Object.assign(db, {
+    async $transaction(work: any, options: any) {
+      if (!options || !options.timeout) return work(db);
+      assert.equal(options.isolationLevel, "Serializable");
+      const before = structuredClone(state);
+      try {
+        return await work(db);
+      } catch (e) {
+        state = before;
+        throw e;
+      }
+    },
+    $queryRaw(sql: TemplateStringsArray, key: string) {
+      if (sql.join("").includes("FOR UPDATE") && !sql.join("").includes("Admin")) {
+        if (race && sql.join("").includes("ProductVariant")) {
+          race = false;
+          state.variants[0].stockQuantity -= 2;
+          state.holds.push({ productVariantId: "v0", quantity: 2 });
+        }
+        return [];
+      }
+      return original.$queryRaw(sql, key);
+    },
+    catalogueRevision: {
+      findUniqueOrThrow: () => ({ revision: state.revision }),
+      update: () => state.revision++,
+    },
+    category: {
+      findMany: () =>
+        state.categories.filter((c) => !c.archived).sort((a, b) => a.sortOrder - b.sortOrder),
+      findFirst: ({ where }: any) => state.categories.find((c) => c.id === where.id && !c.archived),
+      create: ({ data }: any) => {
+        const row = { ...data, id: "c" + state.categories.length };
+        state.categories.push(row);
+        return row;
+      },
+      update: ({ where, data }: any) =>
+        Object.assign(
+          state.categories.find((c) => c.id === where.id),
+          data,
+        ),
+    },
+    product: {
+      count: ({ where }: any) =>
+        state.products.filter(
+          (p) => p.categoryId === where.categoryId && (!where.isActive || p.isActive),
+        ).length,
+      findUnique: ({ where }: any) => state.products.find((p) => p.id === where.id),
+      findFirst: ({ where }: any) => {
+        const p = state.products.find((p) => p.id === where.id && p.isActive === where.isActive);
+        return p && aggregate(p);
+      },
+      findMany: ({ where }: any) =>
+        state.products.filter((p) => !where?.isActive || p.isActive).map(aggregate),
+      create: ({ data }: any) => {
+        unique(!state.products.some((p) => p.slug === data.slug));
+        const row = { ...data, id: "p", images: data.images.create };
+        state.products.push(row);
+        return row;
+      },
+      update: ({ data }: any) =>
+        Object.assign(state.products[0], data, data.images ? { images: data.images.create } : {}),
+    },
+    productVariant: {
+      findMany: ({ skip, take }: any) => state.variants.slice(skip, skip + take),
+      count: () => state.variants.length,
+      create: ({ data }: any) => {
+        unique(!state.variants.some((v) => v.sku === data.sku));
+        const row = { ...data, id: "v" + state.variants.length, stockQuantity: 0 };
+        state.variants.push(row);
+        return row;
+      },
+      update: ({ where, data }: any) =>
+        Object.assign(
+          state.variants.find((v) => v.id === where.id),
+          data,
+        ),
+      findUnique: () => ({ ...state.variants[0], product: state.products[0] }),
+      updateMany: ({ where, data }: any) => {
+        assert.equal(where.stockQuantity, state.variants[0].stockQuantity);
+        state.variants[0].stockQuantity += data.stockQuantity.increment;
+        return { count: 1 };
+      },
+    },
+    stockReservation: {
+      groupBy: () => state.holds.map((h) => ({ ...h, _sum: { quantity: h.quantity } })),
+    },
+    stockMovement: {
+      findMany: () => state.movements,
+      findUnique: ({ where }: any) =>
+        state.movements.find((m) => m.adjustmentKey === where.adjustmentKey),
+      create: ({ data }: any) => {
+        const row = { ...data, id: "m" + state.movements.length };
+        state.movements.unshift(row);
+        return row;
+      },
+    },
+    auditLog: {
+      create: ({ data }: any) => {
+        if (failAudit && data.entityType === "StockMovement") throw Error("private failure");
+        state.audit.push(data);
+      },
+    },
+  });
+  async function send(command: unknown, status = 200, revision = state.revision) {
+    const response = await call("catalogue", status, { revision, command }, cookie, data.csrfToken);
+    if (status === 200) {
+      assert.equal(response.data.status, 200);
+      assert.equal(response.data.data.revision, revision + 1);
+    }
+    return response.data.data;
+  }
+  assert.equal((await call("catalogue", 200, undefined, cookie)).data.data.revision, 0);
+  const category = { kind: "category", value: { name: "Oil", slug: "oil", visible: true } };
+  await send(category);
+  await send({ ...category, id: "c0", value: { ...category.value, name: "Oils" } });
+  await send({ kind: "category", value: { name: "New", slug: "new", visible: true } });
+  assert.equal((await send({ kind: "move", id: "c1", direction: -1 })).categories[0].id, "c1");
+  await send({ kind: "archiveCategory", id: "c1" });
+  const image = { id: "photo", imageUrl: "/optimized/oil.webp", sortOrder: 0, altText: "Bottle" };
+  const value = {
+    name: "Oil",
+    slug: "oil",
+    categoryId: "c0",
+    description: "Test",
+    seoTitle: "",
+    seoDescription: "",
+    images: [image],
+  };
+  const product = { kind: "product", value };
+  for (const imageUrl of [
+    "https://other.test/x.webp",
+    "//evil",
+    "data:image/png;base64,AAA",
+    "/optimized/../x.webp",
+  ])
+    await send({ ...product, value: { ...value, images: [{ ...image, imageUrl }] } }, 400);
+  await send({ ...product, value: { ...value, seoTitle: "<script>" } }, 400);
+  assert.equal((await send(product)).products[0].status, "Draft");
+  await send(product, 409);
+  await send({ kind: "archiveCategory", id: "c0" }, 409);
+  const status = (action: string, code = 200) => send({ kind: "status", id: "p", action }, code);
+  await status("Publish", 400);
+  assert.equal((await listActiveProducts()).length, 0);
+  const fields = {
+    sku: "one",
+    packLabel: "1L",
+    capacityMl: 1000,
+    pricePaise: 100,
+    active: true,
+    threshold: 1,
+    packedWeightGrams: 900,
+    unitWidthMm: 50,
+    unitHeightMm: 100,
+    unitLengthMm: 50,
+  };
+  const variant = { kind: "variant", productId: "p", value: fields };
+  for (const bad of [
+    { pricePaise: 1.2 },
+    { pricePaise: -1 },
+    { unitWidthMm: 0 },
+    { packedWeightGrams: -1 },
+    { stockQuantity: 3 },
+  ])
+    await send({ ...variant, value: { ...fields, ...bad } }, 400);
+  await send({ ...variant, value: { ...fields, unitWidthMm: undefined } });
+  await status("Publish", 400);
+  await send({ ...variant, id: "v0" });
+  await send(variant, 409);
+  const second = await send({
+    ...variant,
+    value: { ...fields, sku: "two", packLabel: "2L", capacityMl: 2000, pricePaise: 175 },
+  });
+  assert.deepEqual(
+    second.inventory.rows.map((v: any) => v.pricePaise),
+    [100, 175],
+  );
+  assert.deepEqual(second.products[0].variantIds, ["v0", "v1"]);
+  const page = await call("inventory?page=2&limit=1", 200, undefined, cookie);
+  assert.equal(page.data.data[0].id, "v1");
+  assert.equal(page.data.total, 2);
+  assert.equal((await call("products/p", 200, undefined, cookie)).data.data.slug, "oil");
+  assert.equal(
+    (await call("products?status=Draft&q=oil&categoryId=c0", 200, undefined, cookie)).data.total,
+    1,
+  );
+  await status("Publish");
+  await send({ ...product, id: "p", value: { ...value, images: [{ ...image, altText: "" }] } }, 400);
+  await send({ ...product, id: "p", value: { ...value, seoTitle: "Test oil" } });
+  assert.equal((await listActiveProducts()).length, 1);
+  await send({ ...category, id: "c0", value: { ...category.value, visible: false } }, 409);
+  const add = {
+    kind: "adjust",
+    variantId: "v0",
+    operation: "Add",
+    units: 5,
+    reason: "Receipt",
+    key: "once",
+  };
+  const revision = state.revision;
+  const receipt = await send(add);
+  assert.equal(receipt.inventory.movements[0].after, 5);
+  await send(add, 200, revision);
+  await send({ ...add, units: 6 }, 409, revision);
+  assert.equal(state.movements.length, 1);
+  assert.equal(state.audit.at(-1).entityType, "StockMovement");
+  failAudit = true;
+  await send({ ...add, key: "failed" }, 503);
+  failAudit = false;
+  assert.equal(state.movements.length, 1);
+  assert.equal(state.variants[0].stockQuantity, 5);
+  // Mock a checkout winning the row lock. Only three units remain available.
+  race = true;
+  const result = await send({ ...add, key: "reduce", operation: "Reduce", units: 3 });
+  assert.equal(result.inventory.rows[0].available, 0);
+  assert.equal(result.inventory.rows[0].reserved, 2);
+  await send({ ...add, key: "negative", operation: "Reduce", units: 1 }, 409);
+  await send({ ...add, key: "below", operation: "Correct", units: 1 }, 409);
+  state.orders.push({ unitPricePaise: 100 });
+  await send({ ...variant, id: "v0", value: { ...fields, pricePaise: 150 } });
+  await status("Unpublish");
+  assert.equal((await listActiveProducts()).length, 0);
+  await status("Republish");
+  await status("Archive");
+  await status("Publish", 409);
+  assert.equal((await listActiveProducts()).length, 0);
+  assert.deepEqual(state.orders, [{ unitPricePaise: 100 }]);
+  assert.deepEqual(state.holds, [{ productVariantId: "v0", quantity: 2 }]);
+});

@@ -1,4 +1,5 @@
-import { createRequire } from "node:module";
+import { createHmac, timingSafeEqual } from "node:crypto";
+import { isRefundBlockingAllocation } from "../workers/webhook-refund-policy.js";
 
 import {
   CaptureReconciliationStatus,
@@ -19,18 +20,6 @@ import {
   recordVerifiedGatewayRefund,
 } from "./refund.service.js";
 
-const require = createRequire(import.meta.url);
-
-const razorpayUtils = require(
-  "razorpay/dist/utils/razorpay-utils.js",
-) as {
-  validatePaymentVerification: (
-    payload: { payment_id: string; order_id: string },
-    signature: string,
-    secret: string,
-  ) => boolean;
-};
-
 export class PaymentVerificationError extends Error {
   constructor(
     message: string,
@@ -42,6 +31,7 @@ export class PaymentVerificationError extends Error {
 }
 
 export interface RazorpayVerificationInput {
+  orderId: string;
   razorpayPaymentId: string;
   razorpayOrderId: string;
   razorpaySignature: string;
@@ -191,6 +181,7 @@ async function recordRefundState(
 
 async function fetchAndRecordGatewayRefunds(
   paymentId: string,
+  localPaymentId: string,
 ): Promise<number> {
   if (!razorpay) {
     throw new PaymentVerificationError(
@@ -228,16 +219,17 @@ async function fetchAndRecordGatewayRefunds(
           throw new Error("Refund amount is missing or invalid.");
         }
 
-        await recordVerifiedGatewayRefund({
+        if (refund.payment_id !== paymentId) throw new Error("Refund ownership mismatch.");
+        const recorded = await recordVerifiedGatewayRefund({
           id: refund.id,
           payment_id: refund.payment_id,
           amount: refund.amount,
           currency: refund.currency,
           status: refund.status,
           created_at: refund.created_at,
-        });
+        }, localPaymentId);
 
-        recordedCount += 1;
+        if (isRefundBlockingAllocation(recorded)) recordedCount += 1;
       }
 
       if (response.items.length < pageSize) {
@@ -275,28 +267,25 @@ export async function verifyRazorpayPayment(
       id: true,
       orderId: true,
       amountPaise: true,
+      gatewayOrderId: true,
+      order: { select: { totalPaise: true } },
       currency: true,
     },
   });
 
-  if (!paymentRecord) {
+  if (!paymentRecord?.gatewayOrderId || paymentRecord.gatewayOrderId !== input.razorpayOrderId ||
+      paymentRecord.orderId !== input.orderId ||
+      paymentRecord.order.totalPaise !== paymentRecord.amountPaise) {
     throw new PaymentVerificationError(
       "Payment order was not found.",
       "PAYMENT_ORDER_NOT_FOUND",
     );
   }
 
-  const signatureValid =
-    razorpayUtils.validatePaymentVerification(
-      {
-        payment_id: input.razorpayPaymentId,
-        order_id: input.razorpayOrderId,
-      },
-      input.razorpaySignature,
-      env.RAZORPAY_KEY_SECRET,
-    );
-
-  if (!signatureValid) {
+  const expected = createHmac("sha256", env.RAZORPAY_KEY_SECRET)
+    .update(paymentRecord.gatewayOrderId + "|" + input.razorpayPaymentId).digest();
+  if (!/^[a-f0-9]{64}$/i.test(input.razorpaySignature) ||
+      !timingSafeEqual(expected, Buffer.from(input.razorpaySignature, "hex"))) {
     throw new PaymentVerificationError(
       "Razorpay payment signature is invalid.",
       "INVALID_PAYMENT_SIGNATURE",
@@ -309,7 +298,7 @@ export async function verifyRazorpayPayment(
 
   if (
     gatewayPayment.id !== input.razorpayPaymentId ||
-    gatewayPayment.order_id !== input.razorpayOrderId
+    gatewayPayment.order_id !== paymentRecord.gatewayOrderId
   ) {
     throw new PaymentVerificationError(
       "Gateway payment does not match the expected order.",
@@ -327,15 +316,23 @@ export async function verifyRazorpayPayment(
     );
   }
 
-  const gatewayAmount = Number(gatewayPayment.amount);
+  const gatewayAmount = gatewayPayment.amount;
 
   if (
-    !Number.isSafeInteger(gatewayAmount) ||
+    typeof gatewayAmount !== "number" || !Number.isSafeInteger(gatewayAmount) ||
     gatewayAmount <= 0 ||
     gatewayAmount !== paymentRecord.amountPaise ||
     gatewayPayment.currency !== paymentRecord.currency ||
     gatewayPayment.currency !== "INR"
   ) {
+    // The signed callback and gateway lookup agree on ownership, but the
+    // money cannot be allocated. Preserve a durable review flag.
+    await prisma.payment.updateMany({
+      where: { id: paymentRecord.id, gatewayOrderId: paymentRecord.gatewayOrderId,
+        reconciliationStatus: { in: ["NOT_REQUIRED", "RESOLVED"] } },
+      data: { reconciliationStatus: "PENDING_REVIEW",
+        reconciliationReason: "Gateway capture amount or currency mismatch. Inspect gateway order." },
+    });
     throw new PaymentVerificationError(
       "Gateway payment amount or currency does not match the stored payment.",
       "PAYMENT_AMOUNT_OR_CURRENCY_MISMATCH",
@@ -346,6 +343,7 @@ export async function verifyRazorpayPayment(
     paymentRecord.id,
     {
       id: gatewayPayment.id,
+      method: gatewayPayment.method,
       order_id: gatewayPayment.order_id,
       amount: gatewayAmount,
       currency: gatewayPayment.currency,
@@ -371,12 +369,13 @@ export async function verifyRazorpayPayment(
 
   const recordedRefundCount = await fetchAndRecordGatewayRefunds(
     gatewayPayment.id,
+    paymentRecord.id,
   );
 
   if (
     recordedRefundCount > 0 ||
     refundedAmount > 0 ||
-    refundStatus !== "null"
+    (refundStatus != null && refundStatus !== "null")
   ) {
     const fullyRefunded =
       refundStatus === "full" ||
