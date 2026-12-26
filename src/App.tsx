@@ -34,6 +34,8 @@ function openDemo() {
   }
 }
 
+const checkoutNotice = <p role="status">Checkout unavailable. You can still browse and update your bag.</p>
+
 export default function App() {
   const shell = useRef<HTMLElement>(null)
   const addButton = useRef<HTMLButtonElement>(null)
@@ -157,7 +159,8 @@ export default function App() {
     return () => window.removeEventListener('popstate', restore)
   }, [ready, lastOrder])
 
-  const go = (next: Screen, productId = active) => {
+  const go = (requested: Screen, productId = active) => {
+    const next = restoreScreen(requested, ready)
     if (next !== screen || location.hash) {
       const entry = next === 'detail' ? { screen: next, productId } : { screen: next }
       history.pushState(entry, '', location.pathname + location.search)
@@ -215,6 +218,7 @@ export default function App() {
 
   const placeOrder = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
+    if (!import.meta.env.DEV || screen !== 'checkout') return
 
     const errors = deliveryErrors(customer)
     const invalid = Object.keys(errors)[0]
@@ -348,9 +352,9 @@ export default function App() {
             <button type="button" onClick={() => go('cart')}>
               VIEW BAG
             </button>
-            <button type="button" disabled={!ready} onClick={() => go('checkout')}>
+            {import.meta.env.DEV ? <button type="button" disabled={!ready} onClick={() => go('checkout')}>
               CHECKOUT <ArrowRight size={14} />
-            </button>
+            </button> : checkoutNotice}
           </div>
         </aside>
       )}
@@ -412,6 +416,7 @@ export default function App() {
       </section>}
 
       {screen === 'cart' && <section className="mns-page"><button className="back-to-collection" onClick={() => go('products')}><ArrowLeft size={16}/> CONTINUE SHOPPING</button><h1>Your <em>shopping bag.</em></h1>
+        {!import.meta.env.DEV && checkoutNotice}
         {!cart.length ? <div className="mns-empty"><ShoppingCart size={40}/><h2>Your bag is empty</h2><button className="primary-button" onClick={() => go('products')}>Explore oils</button></div> : <>
           <div className="mns-cart-list">{cart.map(item => {
             const p = productById(item.productId)!
@@ -431,16 +436,16 @@ export default function App() {
               <button aria-label="Remove item" onClick={() => updateLine(item, 0)}><Trash2 size={17}/></button>
             </div>
           })}</div>
-          <div className="mns-summary"><span>Demo subtotal</span><strong>{formatINR(subtotalPaise)}</strong><p>{shippingNote}</p><button disabled={!ready} className="primary-button" onClick={() => go('checkout')}>Proceed to checkout <ArrowRight size={16}/></button></div>
+          <div className="mns-summary"><span>Demo subtotal</span><strong>{formatINR(subtotalPaise)}</strong><p>{shippingNote}</p>{import.meta.env.DEV && <button disabled={!ready} className="primary-button" onClick={() => go('checkout')}>Proceed to checkout <ArrowRight size={16}/></button>}</div>
         </>}
       </section>}
 
-      {screen === 'checkout' && <section className="mns-page"><button className="back-to-collection" onClick={() => go('cart')}><ArrowLeft size={16}/> BACK TO BAG</button><h1>Delivery <em>details.</em></h1><form className="mns-form" noValidate autoComplete="off" onSubmit={placeOrder}>
+      {import.meta.env.DEV && screen === 'checkout' && <section className="mns-page"><button className="back-to-collection" onClick={() => go('cart')}><ArrowLeft size={16}/> BACK TO BAG</button><h1>Delivery <em>details.</em></h1><form className="mns-form" noValidate autoComplete="off" onSubmit={placeOrder}>
         <DeliveryFields details={customer} onChange={setCustomer} attempted={attempted}/>
         <div className="mns-summary"><span>Demo subtotal</span><strong>{formatINR(subtotalPaise)}</strong><p>{shippingNote} No real payment will be collected.</p><button className="primary-button" type="submit">Place demo order <ArrowRight size={16}/></button></div>
       </form></section>}
 
-      {screen === 'success' && lastOrder && <section className="mns-page mns-success"><CheckCircle2 size={54}/><p className="eyebrow">DEMO ORDER SAVED</p><h1>Thank you, <em>{lastOrder.customer.trim().split(/\s+/)[0]}.</em></h1><p>No payment was collected. Nothing will be shipped.</p><div className="mns-order-ticket"><span>ORDER NUMBER</span><strong>{lastOrder.id}</strong><span>DEMO SUBTOTAL</span><strong>{formatINR(lastOrder.totalPaise)}</strong><span>PAYMENT</span><strong>{lastOrder.payment}</strong></div><button className="primary-button" onClick={() => go('orders')}>View my orders <ArrowRight size={16}/></button><button className="text-button" onClick={() => go('products')}>Continue shopping</button></section>}
+      {import.meta.env.DEV && screen === 'success' && lastOrder && <section className="mns-page mns-success"><CheckCircle2 size={54}/><p className="eyebrow">DEMO ORDER SAVED</p><h1>Thank you, <em>{lastOrder.customer.trim().split(/\s+/)[0]}.</em></h1><p>No payment was collected. Nothing will be shipped.</p><div className="mns-order-ticket"><span>ORDER NUMBER</span><strong>{lastOrder.id}</strong><span>DEMO SUBTOTAL</span><strong>{formatINR(lastOrder.totalPaise)}</strong><span>PAYMENT</span><strong>{lastOrder.payment}</strong></div><button className="primary-button" onClick={() => go('orders')}>View my orders <ArrowRight size={16}/></button><button className="text-button" onClick={() => go('products')}>Continue shopping</button></section>}
 
       {screen === 'orders' && <section className="mns-page">
         <h1>My <em>orders.</em></h1>
