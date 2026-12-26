@@ -1,0 +1,200 @@
+.owner-app .cm {
+  & button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    border: 1px solid var(--oa-line);
+    border-radius: 8px;
+    background: white;
+    color: var(--oa-green);
+    font-weight: 600;
+    padding: 7px 12px;
+  }
+  & button:hover:not(:disabled) {
+    background: #edf4eb;
+  }
+  & button:disabled {
+    opacity: 0.48;
+    cursor: not-allowed;
+  }
+  & .cm-primary,
+  & .cm-primary:hover:not(:disabled) {
+    background: var(--oa-green);
+    color: white;
+  }
+  & .cm-context,
+  & .cm-category,
+  & footer,
+  & .cm-actions,
+  & .cm-name,
+  & .cm-check {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  & .cm-context,
+  & .cm-category {
+    justify-content: space-between;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+    color: var(--oa-muted);
+  }
+  & .cm-category {
+    padding: 12px 0;
+    margin: 0;
+    border-top: 1px solid var(--oa-line);
+    overflow-wrap: anywhere;
+  }
+  & label {
+    display: grid;
+    gap: 5px;
+    min-width: 0;
+    color: var(--oa-ink);
+    font-weight: 600;
+    font-size: 13px;
+  }
+  & .cm-context label,
+  & label.cm-check {
+    display: flex;
+    align-items: center;
+    white-space: nowrap;
+  }
+  & :is(select, input:not([type='checkbox']), textarea) {
+    width: 100%;
+    min-width: 0;
+    border: 1px solid #bac9c0;
+    border-radius: 8px;
+    background: white;
+    padding: 10px;
+    color: var(--oa-ink);
+    font:
+      400 14px/1.4 'Segoe UI',
+      sans-serif;
+  }
+  & input[type='checkbox'] {
+    accent-color: var(--oa-green);
+    width: 18px;
+    height: 18px;
+  }
+  & input::file-selector-button {
+    font-weight: 600;
+    margin-right: 10px;
+    cursor: pointer;
+    color: var(--oa-leaf);
+  }
+  & .cm-filters,
+  & .cm-pair {
+    display: grid;
+    grid-template-columns: 2fr 1fr 1fr;
+    gap: 14px;
+    margin-block: 14px;
+  }
+  & .cm-pair {
+    grid-template-columns: 1fr 1fr;
+    margin: 0;
+  }
+  & .cm-scroll {
+    overflow-x: auto;
+    padding: 3px;
+  }
+  & table {
+    min-width: 680px;
+  }
+  & th,
+  & td {
+    text-align: left;
+    overflow-wrap: anywhere;
+    max-width: 240px;
+  }
+  & td:last-child,
+  & th:last-child {
+    text-align: right;
+    max-width: none;
+  }
+  & td span:not([data-status='Published']) {
+    background: #f4eee1;
+    color: #674822;
+  }
+  & .cm-actions {
+    justify-content: flex-end;
+    gap: 5px;
+  }
+  & .cm-actions button {
+    padding: 7px 10px;
+  }
+  & img {
+    width: 46px;
+    height: 56px;
+    object-fit: contain;
+    flex: none;
+  }
+  & footer {
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    margin-top: 18px;
+  }
+  & dialog {
+    background: var(--oa-paper);
+    color: var(--oa-ink);
+    width: min(620px, 94vw);
+    max-height: 90dvh;
+    margin: auto;
+    overflow: auto;
+    overscroll-behavior: contain;
+    border: 0;
+    border-radius: 16px;
+    padding: clamp(16px, 3vw, 30px);
+    overflow-wrap: anywhere;
+  }
+  & dialog::backdrop {
+    background: #082e2899;
+  }
+  & dialog h2 {
+    font-size: 26px;
+    margin: 6px 0 20px;
+  }
+  & fieldset {
+    display: grid;
+    gap: 14px;
+    min-width: 0;
+  }
+  & .cm-image {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    gap: 10px;
+    align-items: center;
+  }
+  & [role='alert'] {
+    background: #fff0e9;
+    color: #883922;
+    padding: 14px;
+    border-radius: 8px;
+    margin-block: 12px;
+  }
+  & [role='alert'] button {
+    display: block;
+    margin-top: 10px;
+  }
+  & [role='status']:not(:empty) {
+    margin-bottom: 14px;
+  }
+  @media (max-width: 700px) {
+    & .cm-filters,
+    & .cm-pair {
+      grid-template-columns: 1fr;
+    }
+    & .cm-image {
+      grid-template-columns: auto 1fr;
+    }
+    & .cm-image .cm-actions {
+      grid-column: 1/-1;
+    }
+    & :is(input:not([type='checkbox']), select, textarea) {
+      font-size: 16px;
+    }
+    & .cm-scroll table :is(th, td):nth-child(2) {
+      display: table-cell;
+    }
+  }
+}

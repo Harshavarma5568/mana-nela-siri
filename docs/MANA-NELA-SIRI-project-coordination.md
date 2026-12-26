@@ -2,22 +2,24 @@
 
 **Repository:** https://github.com/Harshavarma5568/mana-nela-siri  
 **Default branch:** `main`  
-**Frontend branch:** `feature/hari-frontend`
+**Frontend branch:** `feature/hari-frontend-v2`
 
 ## 1. Team ownership
 
-### Hari — Frontend lead
-Work on `feature/hari-frontend` and frontend-only files:
+### Manikanta — Frontend lead
+Work on `feature/hari-frontend-v2` and frontend-only files:
 - Premium homepage and brand presentation.
 - Product catalogue and product detail/gallery UI.
 - Cart and checkout experience.
-- Customer mobile-number/OTP screens.
+- Guest checkout without OTP.
 - Address entry and confirmation UI.
 - Shipping charge display from the backend API.
-- Payment UI, order confirmation, packing animation and tracking UI.
+- Razorpay payment UI, order confirmation, packing animation and tracking UI.
 - Responsive layouts and frontend accessibility.
 
-### Manikanta / backend lead
+Design mobile-first for customers and desktop-first for admin. Preserve the existing premium branding, UI, animations and both cinematic introduction files (`src/components/CinematicIntro.tsx` and `src/components/cinematic-intro.css`).
+
+### Co-founder - Backend lead
 Own backend and integration work on a separate feature branch:
 - API architecture and implementation.
 - Database schema, migrations and data integrity.
@@ -30,61 +32,139 @@ Own backend and integration work on a separate feature branch:
 ## 2. Non-negotiable project rules
 
 1. Never push directly to `main`; use feature branches and pull requests.
-2. Hari must not modify `backend/`, Prisma schema, backend configuration or production settings.
-3. Backend work must not overwrite frontend files owned by Hari without coordination.
+2. Manikanta must not modify `backend/`, Prisma schema, backend configuration or production settings.
+3. Backend work must not overwrite frontend files owned by Manikanta without coordination.
 4. Preserve existing work. Before major edits, create a backup; never delete or overwrite unrelated backups.
 5. Do not invent product prices, bottle sizes, product specifications or product photographs. Client-supplied data is authoritative.
 6. Do not expose secrets, API keys, OTPs, payment credentials or production environment files in Git.
 7. Keep local development isolated. Do not stop, reconfigure or interfere with other projects or servers.
 8. Review and test pull requests before merging.
 
-## 3. Product facts and confirmed constraints
+## 3. Master product specification
 
-- Brand: **MANA NELA SIRI**.
-- Product categories planned: sunflower, groundnut/peanut, kusuma/safflower, coconut and sesame oils.
-- Initial launch bottle size: **1 litre for all five oil varieties**. Additional sizes may be added later.
-- Actual product photographs and prices must come from the client; physical bottle and packaging weights must be confirmed before shipping calculations are finalized.
-- Default dispatch post office: **Autonagar Post Office, Hyderabad, Telangana 500070**.
-- Confirmed post-office location is not a confirmed warehouse/pickup street address.
-- Doorstep pickup is not required by default.
-- Shipping must be calculated by the backend using verified applicable India Post service/tariff rules, packed weight (including packaging), and destination PIN. Do not hardcode guessed shipping prices in the frontend.
-- The frontend displays the backend-calculated shipping result; it must not independently calculate or invent the tariff.
+These decisions supersede earlier conflicting requirements. They describe the target product. Section 6 records implementation status.
 
-## 4. Frontend ↔ backend integration contract
+### Business and experience
 
-Before connecting a screen to an endpoint, both leads must agree on:
-- Endpoint path and HTTP method.
-- Request and response JSON shape.
-- Authentication/session requirements.
-- Validation and error response format.
-- Loading, empty and failure states.
-- Whether the endpoint is implemented and tested.
+AETERNA WEBSITES agreed a development quotation of INR 5,000 for MANA NELA SIRI. Plan for a small store with rare peaks of about 10 simultaneous customers and a future catalogue of roughly 30–40 products. Serve the storefront and admin panel on the same official domain, mananelasiri.in (purchase pending).
 
-### Shipping input expected by the backend
-- Customer-confirmed delivery address and destination PIN.
-- Cart contents / product identifiers and quantities.
-- Packed parcel weight, including packaging (authoritative calculation must be defined by backend).
-- Dispatch origin PIN: `500070`.
+Combine premium traditional Indian heritage with futuristic design. Preserve the three-second cinematic intro of a Basava bull rotating a wooden chekku oil mill. Optimize animation and imagery for mobile, respect reduced motion and provide SEO-friendly product pages. Keep mobile-first ordering simple for Instagram visitors, with guest checkout and no customer OTP. Design admin for desktop first.
 
-### Shipping response expected by frontend
-Backend should return the available service option(s), charge in INR, estimated delivery information only when supported by carrier data, and any restrictions/errors. The frontend must present returned values without fabricating them.
+Brand palette — `#E1D9B8`, `#C4AC9D`, `#775D38`, `#F0B505`, `#9E472A`, `#3A281E`, `#F7F2E7`.
 
-**This is not a finalized API schema.** Record the exact agreed endpoint and JSON examples here when both leads approve them.
+Official profiles are [Instagram](https://www.instagram.com/mananelasiri/) and [YouTube](https://youtube.com/@mananelasiri). The heritage section and customer footer share `src/socialLinks.ts`. Future owner settings must validate HTTPS destinations against the corresponding platform hosts before publication. No social embeds or tracking scripts are required.
+
+### Initial catalogue
+
+Temporary demo prices in INR only. The client has not approved production prices or confirmed which variants are available.
+
+| Product | 1L demo | 2L demo | 5L demo |
+|---|---:|---:|---:|
+| Sunflower Oil | 320 | 640 | 1600 |
+| Groundnut Oil | 350 | 700 | 1750 |
+| Kusuma Oil | 400 | 800 | 2000 |
+| Coconut Oil | 450 | 900 | 2250 |
+| Sesame Oil | 420 | 840 | 2100 |
+
+The team configures the initial catalogue. The owner can then manage products and categories independently, including future categories such as honey. Remove unsupported 500ml options and labels from both interfaces in a later implementation phase.
+
+Each variant has independent price, SKU, stock, packed weight and availability. Never derive prices from another size or infer weight from volume. Confirm actual packed weights, availability, client photographs and prices before launch. Use backend APIs for production product data. Preserve original order prices when the catalogue changes and archive products linked to historical orders instead of deleting them.
+
+### Commercial rules and dispatch
+
+Accept prepaid online orders only. Exclude COD, EMI, discounts, coupons and promotional offers. Charge shipping on every order regardless of subtotal. Reserve stock for five minutes, release unpaid reservations at expiry and prevent overselling and duplicate order processing.
+
+Dispatch only at the counter of Autonagar Post Office, Hyderabad, Telangana, PIN 500070. No doorstep pickup. This is a dispatch point, not a warehouse address.
+
+Use only contractual India Post rates. The backend must use actual packed parcel weight including packaging and verified destination classification. Never guess a zone from a PIN prefix. Display both available services with their calculated charges. If required inputs are missing, report the issue and block checkout until a valid quote is available.
+
+The tables below transcribe the supplied chart in INR. They have not been independently verified. Before production, verify contractual eligibility, official destination zones, taxes and extra charges, additional weight rounding, parcel limits, oil packaging and postal acceptance rules.
+
+#### Standard — India Post Parcel
+
+| Weight | Local | Within state | Zone/Metro | Other states |
+|---|---:|---:|---:|---:|
+| Up to 500g | 27 | 31 | 34 | 35 |
+| 501–1000g | 31 | 44 | 51 | 57 |
+| 1001–1500g | 36 | 58 | 70 | 80 |
+| 1501–2000g | 45 | 80 | 100 | 115 |
+| 2001–3000g | 57 | 100 | 125 | 145 |
+| 3001–4000g | 69 | 120 | 150 | 175 |
+| 4001–5000g | 81 | 140 | 175 | 205 |
+| Additional kg | 15 | 20 | 25 | 30 |
+
+#### Express — Speed Post Parcel
+
+| Weight | Local | Within state | Zone/Metro | Other states |
+|---|---:|---:|---:|---:|
+| Up to 500g | 28 | 36 | 40 | 47 |
+| 501–1000g | 31 | 49 | 65 | 71 |
+| 1001–1500g | 36 | 64 | 110 | 150 |
+| 1501–2000g | 45 | 89 | 140 | 190 |
+| 2001–3000g | 57 | 111 | 190 | 250 |
+| 3001–4000g | 69 | 133 | 235 | 305 |
+| 4001–5000g | 81 | 156 | 275 | 350 |
+| Additional kg | 15 | 25 | 60 | 65 |
+
+### Payments and exceptions
+
+Use the client's Razorpay merchant account in Test Mode for development and demonstrations. Enable Live Mode only after production approval. Subject to merchant eligibility, support UPI, dynamic QR, shareable payment links, credit and debit cards, net banking and supported wallets. Excluding Pay Later/BNPL is proposed and awaits explicit confirmation.
+
+The server calculates totals, verifies payment signatures and webhooks, and processes events idempotently. Keep sensitive credentials out of frontend code. Verify payment link expiry compatibility with the reservation window. Reconcile delayed payments against stock before fulfilment. Never rely on browser callbacks or storage for payment confirmation.
+
+Provide no customer-facing return, exchange or refund portal. Preserve statutory consumer rights. Handle duplicate payments, failed fulfilment and other payment exceptions through internal reconciliation.
+
+### Fulfilment and notifications
+
+Only verified paid orders enter fulfilment. Progress through payment confirmed → awaiting packing → packing → ready for dispatch → dispatched → in transit → delivered. The owner enters the India Post consignment number. If automation is unavailable, provide an official tracking link and manual status updates. Never fabricate delivery states. Allow account-free tracking with server-verified access that prevents disclosure to other customers. Agree the guest access mechanism before integration.
+
+After verified payment, automatically notify the authorized owner through an official supported WhatsApp integration. Include the order number, customer name and mobile, delivery address, variants and quantities, shipping service, product subtotal, shipping charge, total and payment confirmation. Record delivery status for the notification, retry safely and suppress duplicates. Notification failure must leave the paid order valid.
+
+### Owner administration
+
+Use one securely authenticated owner account with backend authorization. No employee accounts or complex permissions at launch.
+
+- Dashboard, delivered order counts, sales reports and CSV export.
+- Products, categories, images, independent variant prices, inventory and stock adjustments.
+- Current and historical orders, customer order history, packing and dispatch.
+- Shipping tariffs, payments, settlements and WhatsApp notification status.
+- Business and SEO settings and an audit history of important changes.
+
+### Architecture and operations
+
+Keep React, TypeScript and Vite with Node.js, Express, Prisma and PostgreSQL. Maintain a lightweight modular application without microservices, Kubernetes or unnecessary enterprise infrastructure. Use managed hosting independent of developer laptops, optimized product images, automated backups and basic monitoring. Minimize recurring costs while protecting payment reliability. Hosting providers remain undecided.
+
+## 4. Integration inventory and required contracts
+
+Source review at `784dd4b` covers mounted Express routes and services only. Runtime behavior and production readiness remain unverified. Manikanta owns the API client, input and display states. The co-founder owns backend validation, persistence, authorization and provider integrations. Exchange INR amounts as integer paise and format them centrally for display.
+
+| Area | Existing backend evidence | Required handoff and gaps |
+|---|---|---|
+| Catalogue | `GET /api/products` and `GET /api/products/:slug` | Bind list and detail views to categories, slugs, images, SEO data and variants with IDs, SKUs, pack labels, independent prices and availability. Confirm stock visibility and owner-only weight editing. |
+| Shipping | `GET /api/shipping/check/:pincode` reads one stored PIN fee | Send confirmed destination and variant IDs with quantities. Return service IDs, charges, restrictions and only carrier-supported estimates. Add packed-weight pricing and verified zones. |
+| Checkout | `POST /api/checkout` accepts contact, address, PIN and variant quantities with `Idempotency-Key`. It snapshots prices and adds the PIN fee. | Add selected service and revalidate the quote. Return order reference, line totals, subtotal, shipping, total, reservation expiry and payment initiation data. Handle stock and price changes explicitly. |
+| Inventory | Five-minute reservation and expired-stock release functions exist | Confirm scheduled release execution and test concurrent checkout, retries and late captures. Display expiry using server time. |
+| Payment | `POST /api/webhooks/razorpay`, payment services, webhook worker and refund logic exist | Agree payment initiation, QR/link expiry, signature verification and secure status retrieval. Return pending, verified or failed outcomes and reconciliation state. Keep webhooks server-side. |
+| Tracking | No guest tracking route found | Define access proof and return only authorized order status, consignment number and official tracking URL. |
+| Admin and alerts | No mounted owner or WhatsApp management routes found | Define owner session, catalogue and stock mutations, order transitions, consignment entry, tariff and settings updates, reports, exports, settlement and audit reads, notification status and safe retry results. |
+
+Before connecting any screen, both leads must approve methods, paths, request and response JSON examples, session requirements, validation, safe error codes, loading, empty and failure states, and implementation and test status. Record agreed schemas here. Keep customer data and credentials out of logs and errors.
+
 
 ## 5. Git workflow
 
-### Hari
+### Manikanta
 ```powershell
-git switch feature/hari-frontend
-git pull origin feature/hari-frontend
+git switch feature/hari-frontend-v2
+git pull origin feature/hari-frontend-v2
 # make frontend changes and test
 git add <specific-frontend-files>
 git commit -m "Build <frontend feature>"
-git push origin feature/hari-frontend
+git push origin feature/hari-frontend-v2
 ```
-Then open a pull request from `feature/hari-frontend` into `main`. Do not stage backup files or unrelated changes.
+Then open a pull request from `feature/hari-frontend-v2` into `main`. Do not stage backup files or unrelated changes.
 
-### Backend lead
+### Co-founder (backend lead)
 Use a separate branch, for example `feature/backend-shipping`. Commit only intended backend changes and open a pull request into `main`.
 
 ### Integration
@@ -97,19 +177,32 @@ Use a separate branch, for example `feature/backend-shipping`. Commit only inten
 
 Update this section whenever work changes. Use ISO dates (YYYY-MM-DD).
 
-| Area | Owner | Status | Notes / PR |
-|---|---|---|---|
-| Frontend homepage and brand UI | Hari | Not started / update | |
-| Product catalogue and detail UI | Hari | Not started / update | Client data pending |
-| Cart and checkout UI | Hari | Not started / update | |
-| Login / OTP UI | Hari | Not started / update | Backend contract needed |
-| Address and shipping UI | Hari | Not started / update | Backend tariff API needed |
-| Payment and order confirmation UI | Hari | Not started / update | Backend contract needed |
-| Packing animation and tracking UI | Hari | Not started / update | |
-| Product / inventory APIs | Backend lead | In progress / update | |
-| Checkout / orders / payments | Backend lead | In progress / update | |
-| India Post shipping engine | Backend lead | Pending / update | Verify official tariff and service rules |
-| Integration and end-to-end tests | Both | Pending / update | |
+### Phase 3 frontend checkpoint (2026-12-26)
+
+Frontend implementation is complete through `52ee10d` on `feature/hari-frontend-v2`. [PR #3](https://github.com/Harshavarma5568/mana-nela-siri/pull/3) remains a draft. The storefront includes catalogue browsing, variant selection, cart persistence and API adapters. The separate owner workspace includes catalogue, inventory, order, report and settings views. These interfaces still require verification against the backend contracts in section 4.
+
+Only development builds enable simulated checkout, local order creation, mock shipping and payment previews, and the mock owner workspace. Production can display the sample catalogue and cart with commerce mode unset or `demo`. Checkout is unavailable in both cases. Direct navigation, stale history and form submission cannot create demo orders or show simulated confirmations. API mode retains its checkout restrictions. Production owner access remains locked.
+
+Latest reported validation at this checkpoint included 248 passing unit tests across 19 files, lint, formatting, TypeScript and successful production builds with commerce mode unset and set to `demo`. Chrome regressions passed for development checkout, production restrictions, direct navigation, history, stored data, catalogue, cart, owner isolation and logo requests. These local checks do not establish hosted CI status or live provider readiness.
+
+| Area | Owner | Current state and next verification |
+|---|---|---|
+| Brand and intro | Manikanta | Customer theme and product discovery updated. Chrome viewport and reduced-motion checks passed. Phase 2.7 uses muted Basava footage (2.3 s) and the original logo (0.7 s). See [validation notes](frontend-validation.md). |
+| Catalogue and cart | Manikanta | Variant selection, independent demo prices and [versioned migration](catalogue-contract.md) implemented. Verify real inventory against the API. |
+| Checkout and shipping | Both | Development preview only. Verify both shipping services, weight boundaries, PIN restrictions and reservation expiry. |
+| Payments and orders | Both | Development simulation and browser history only. Test verification, duplicates, late events and reconciliation in Razorpay Test Mode. |
+| Admin and notifications | Both | Development owner preview only. Verify server authorization, persisted edits, reports and WhatsApp delivery retries. |
+| Packing and tracking | Both | Packing animation unverified. Test transitions and unauthorized guest access. |
+
+### Phase 4 entry criteria and integration sequence
+
+Start each integration when both leads have approved its section 4 contract and the backend lead has provided a test endpoint, safe test data and the required access. Record open gaps and test results here before enabling dependent flows.
+
+1. Connect catalogue and cart to server prices, variant IDs and availability. Recheck saved carts against current inventory.
+2. Verify PIN eligibility and packed-weight shipping quotes. Revalidate totals and service selection during idempotent checkout. Test reservation expiry and concurrent orders.
+3. Exercise Razorpay in Test Mode. Verify server-side signatures, webhook delivery, retries, late captures and refunds. Show payment success only from verified server status.
+4. Verify owner authentication and authorization before enabling reads or writes. Connect fulfilment, guest tracking with access proof, reports and settings. Complete WhatsApp business verification and test notification delivery and retries.
+5. Before production release, verify staging journeys, access controls, customer data protection, provider configuration, monitoring and rollback. Require passing CI and reviewed PR approval. Shipping, Razorpay, WhatsApp and production deployment remain pending.
 
 ## 7. Decision and handoff log
 
@@ -117,8 +210,17 @@ Add new entries at the top. Include date, decision, owner and affected files/API
 
 | Date | Decision / update | Owner | References |
 |---|---|---|---|
-| 2026-12-23 | Initial launch confirmed: 1-litre bottles across all five oil varieties. | Team | Product catalogue / shipping |
-| 2026-12-23 | Initial shared coordination document created. | Team | `docs/project-coordination.md` |
+| 2026-12-26 | Restricted demo checkout to development and corrected Vite base handling for the logo preload and favicon. | Manikanta | `52ee10d` · `src/App.tsx`, `src/navigation.ts`, `src/navigation.test.ts`, `index.html` |
+| 2026-12-26 | Removed obsolete storefront demo administration. Retained the separate development owner workspace. | Manikanta | `da7003b` · storefront administration |
+| 2026-12-25 | Phase 2.8 added browser history, guest validation, demo order details and noindex metadata. | Manikanta | [Customer journey](frontend-validation.md) |
+| 2026-12-24 | Phase 2.6 introduced a mobile-first storefront theme and shared product cards. Admin retains its existing theme. | Manikanta | [Storefront checks](frontend-validation.md) |
+| 2026-12-24 | Phase 2.5 verified demo interactions in Chrome and fixed control names, focus, target sizes, contrast, reduced motion and favicon loading. | Manikanta | [Browser checks](frontend-validation.md) |
+| 2026-12-24 | Phase 2.4 integrated demo variants and versioned browser storage. Legacy keys retained. | Manikanta | [Migration notes](catalogue-contract.md) |
+| 2026-12-24 | Phase 2.3 recorded five oils, fifteen demo variants and API gaps. Legacy browser flows remain unchanged. | Manikanta | [Catalogue contract](catalogue-contract.md) |
+| 2026-12-24 | Master specification supersedes earlier commercial terms. Every order requires shipping charges and online prepayment. Recorded integration gaps and Phase 2.2 checks. | Team | Sections 3, 4 and 6 |
+| 2026-12-24 | Phase 1 supersedes the 1L-only decision. Confirmed ownership, capacities, guest checkout, shipping, stock reservation, Razorpay and design requirements. | Team | Sections 1–6 |
+| 2026-12-23 | Superseded on 2026-12-24. Initial launch confirmed: 1-litre bottles across all five oil varieties. | Team | Product catalogue / shipping |
+| 2026-12-23 | Initial shared coordination document created. | Team | `docs/MANA-NELA-SIRI-project-coordination.md` |
 
 ## 8. How to use this document across ChatGPT tabs
 
@@ -128,4 +230,10 @@ Each ChatGPT conversation is separate and does not automatically share live cont
 3. Share the relevant commit or PR link in the other ChatGPT tab when a handoff is needed.
 4. Treat the repository and merged decisions as the shared source of truth.
 
-**Last updated:** 2026-12-23
+**Last updated:** 2026-12-24
+
+### Phase 3.7.6 owner reports and settings
+
+Development preview only. Reports group verified captures by India date and Monday week. Gross merchandise excludes separate tax and shipping. Average order value uses gross merchandise per paid order. Fulfilment shows current stages for those orders. Inventory shows current non-archived stock. CSV amounts use integer paise and omit customer details.
+
+The ledger has no refund feed. Net collections require complete verified processed refunds linked to captures. Net merchandise also requires allocation. No tax estimates are made. Settings live in one preview session only. No production writes, payments or messages are enabled. Razorpay webhook delivery and WhatsApp business verification remain pending.

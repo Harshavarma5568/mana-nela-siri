@@ -1,0 +1,113 @@
+.owner-app .ops {
+  & h3 {
+    margin: 18px 0 8px;
+    font-weight: 650;
+    color: var(--oa-green);
+  }
+  & .ops-tools,
+  & .ops-line {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-block: 14px;
+  }
+  & .ops-line {
+    justify-content: space-between;
+    border-bottom: 1px solid var(--oa-line);
+    padding-bottom: 8px;
+  }
+  & .ops-columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    gap: var(--oa-gap);
+    overflow-wrap: anywhere;
+  }
+  & .ops-banner {
+    scroll-margin-top: 100px;
+    outline: none;
+  }
+  & .ops-sheet dl .ops-line:last-child {
+    font-weight: bold;
+    font-size: 17px;
+  }
+  & address {
+    font-style: normal;
+  }
+  & .ops-shipment {
+    padding: 14px;
+    margin-top: 12px;
+    background: var(--oa-paper);
+    border-radius: 8px;
+  }
+  & a {
+    color: var(--oa-leaf);
+    text-decoration: underline;
+  }
+  & ol li {
+    border-left: 3px solid var(--oa-gold);
+    padding: 5px 12px;
+    margin-bottom: 10px;
+  }
+  & .print-title {
+    display: none;
+  }
+  & td input {
+    max-width: 130px;
+  }
+  & table th {
+    white-space: nowrap;
+  }
+  & .cm-check {
+    white-space: normal;
+  }
+  @media (max-width: 850px) {
+    & .ops-columns {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+}
+@media print {
+  body:has(.ops-sheet[data-print]),
+  body:has(.ops-sheet[data-print]) .owner-app {
+    background: white;
+    color: black;
+    min-height: 0;
+  }
+  .owner-app:has(.ops-sheet[data-print]) {
+    & .oa-preview,
+    & aside,
+    & .oa-skip,
+    & .oa-crumb,
+    & .ops > :not(.ops-columns),
+    & .ops-columns > :not(.ops-sheet),
+    & .ops-shipment a {
+      display: none;
+    }
+    & .oa-layout,
+    & .ops-columns,
+    & .print-title {
+      display: block;
+      min-height: 0;
+    }
+    & main,
+    & .oa-panel {
+      padding: 0;
+      margin: 0;
+      border: none;
+      box-shadow: none;
+    }
+    & .print-title {
+      margin-bottom: 18px;
+      font-weight: bold;
+    }
+    & .ops-line,
+    & .ops-shipment {
+      break-inside: avoid;
+    }
+    & [data-print='packing'] :is(.dispatch-title, .ops-shipment),
+    & [data-print='dispatch'] .packing-title {
+      display: none;
+    }
+  }
+}

@@ -1,0 +1,43 @@
+.owner-app {
+  & .ledger-links {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 16px;
+  }
+  & .ledger-row {
+    border-top: 1px solid var(--oa-line);
+    overflow-wrap: anywhere;
+  }
+  & .ledger-row > button {
+    display: grid;
+    grid-template-columns: 1fr 1.3fr 2fr 1.4fr;
+    text-align: left;
+    width: 100%;
+    border: 0;
+    padding: 14px 8px;
+    gap: 10px;
+    font-size: 14px;
+  }
+  & .ledger-row > button[aria-expanded='true'] {
+    background: #edf4eb;
+  }
+  & .ledger-alert {
+    color: #923e22;
+  }
+  & .ledger-detail {
+    padding: 16px;
+    line-height: 1.7;
+    font-size: 14px;
+    border-left: 3px solid var(--oa-green);
+  }
+  & .ledger-detail strong {
+    display: block;
+    margin-block: 8px;
+  }
+  @media (max-width: 740px) {
+    & .ledger-row > button {
+      grid-template-columns: 1fr 1fr;
+    }
+  }
+}
