@@ -1,3 +1,4 @@
+import { Profiles, usePublicSettings } from './publicSettings'
 import { useEffect, useState } from 'react'
 import { ArrowLeft, ArrowRight, Search, ShoppingBag } from 'lucide-react'
 import { Home, ProductGrid, ProductImage, SocialLinks } from './Storefront'
@@ -227,6 +228,7 @@ function CatalogueView({
 export function ApiStore({ origin }: { origin: string }) {
   const params = new URLSearchParams(window.location.search)
   const cart = useApiCart(origin)
+  const settings = usePublicSettings(origin)
   const bag = params.has('bag')
   const detail = bag ? undefined : (params.get('product') ?? undefined)
   useEffect(() => {
@@ -240,59 +242,74 @@ export function ApiStore({ origin }: { origin: string }) {
   const shop = () => window.location.assign('?shop')
   const home = () => window.location.assign(window.location.pathname)
   return (
-    <div className="store-theme">
-      <main className="app-shell">
-        <header className="topbar">
-          <button className="brand" onClick={home}>
-            <img
-              className="brand-logo"
-              src={import.meta.env.BASE_URL + 'optimized/logo.webp'}
-              alt="Mana Nela Siri"
-            />
-            <span className="brand-copy">
-              <strong>MANA NELA SIRI</strong>
-              <small>మన నేల సిరి · THE RICHNESS OF OUR SOIL</small>
-            </span>
-          </button>
-          <nav className="desktop-nav" aria-label="Main">
-            <button onClick={home}>Home</button>
-            <button onClick={shop}>Shop oils</button>
-          </nav>
-          <div className="header-actions">
-            <button
-              className="icon-action"
-              aria-label="Shopping cart"
-              onClick={() => window.location.assign('?bag')}
-            >
-              <ShoppingBag size={19} />
-              <span>{cart.lines.reduce((sum, l) => sum + l.quantity, 0)}</span>
+    <Profiles.Provider value={settings?.links ?? []}>
+      <div className="store-theme">
+        <main className="app-shell">
+          <header className="topbar">
+            <button className="brand" onClick={home}>
+              <img
+                className="brand-logo"
+                src={import.meta.env.BASE_URL + 'optimized/logo.webp'}
+                alt="Mana Nela Siri"
+              />
+              <span className="brand-copy">
+                <strong>MANA NELA SIRI</strong>
+                <small>మన నేల సిరి · THE RICHNESS OF OUR SOIL</small>
+              </span>
             </button>
-          </div>
-        </header>
-        {detail !== undefined && (
-          <button className="back-to-collection" onClick={shop}>
-            <ArrowLeft size={16} /> Back to collection
-          </button>
-        )}
-        {cart.message && (
-          <p role="status" className="detail-note">
-            {cart.message}
-          </p>
-        )}
-        <CatalogueView
-          cart={cart}
-          bag={bag}
-          origin={origin}
-          detail={detail}
-          shop={shop}
-          collection={collection}
-        />
-        <footer className="bottom-bar">
-          <span>&copy; MANA NELA SIRI</span>
-          <button onClick={shop}>Shop oils</button>
-          <SocialLinks />
-        </footer>
-      </main>
-    </div>
+            <nav className="desktop-nav" aria-label="Main">
+              <button onClick={home}>Home</button>
+              <button onClick={shop}>Shop oils</button>
+            </nav>
+            <div className="header-actions">
+              <button
+                className="icon-action"
+                aria-label="Shopping cart"
+                onClick={() => window.location.assign('?bag')}
+              >
+                <ShoppingBag size={19} />
+                <span>
+                  {cart.lines.reduce((sum, l) => sum + l.quantity, 0)}
+                </span>
+              </button>
+            </div>
+          </header>
+          {detail !== undefined && (
+            <button className="back-to-collection" onClick={shop}>
+              <ArrowLeft size={16} /> Back to collection
+            </button>
+          )}
+          {cart.message && (
+            <p role="status" className="detail-note">
+              {cart.message}
+            </p>
+          )}
+          {settings === null && (
+            <p role="status">Store information unavailable.</p>
+          )}
+          {!bag && !detail && !collection && settings?.homepage && (
+            <p>{settings.homepage}</p>
+          )}
+          <CatalogueView
+            cart={cart}
+            bag={bag}
+            origin={origin}
+            detail={detail}
+            shop={shop}
+            collection={collection}
+          />
+          <footer className="bottom-bar">
+            <span>
+              &copy; {settings?.store ?? 'MANA NELA SIRI'}{' '}
+              {[settings?.email, settings?.phone]
+                .filter(Boolean)
+                .join(' \u00b7 ')}
+            </span>
+            <button onClick={shop}>Shop oils</button>
+            <SocialLinks />
+          </footer>
+        </main>
+      </div>
+    </Profiles.Provider>
   )
 }

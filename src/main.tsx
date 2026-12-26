@@ -8,7 +8,9 @@ import './style.css'
 import './storefront.css'
 
 const config = commerceConfig(
-  import.meta.env.VITE_COMMERCE_MODE,
+  import.meta.env.PROD && import.meta.env.VITE_COMMERCE_MODE !== 'api'
+    ? 'invalid'
+    : import.meta.env.VITE_COMMERCE_MODE,
   import.meta.env.VITE_API_BASE_URL,
 )
 
@@ -17,12 +19,21 @@ const isOwner =
   location.pathname.startsWith(import.meta.env.BASE_URL + 'admin/') ||
   location.pathname === import.meta.env.BASE_URL + 'admin'
 const OwnerAdmin =
-  import.meta.env.DEV && import.meta.env.VITE_OWNER_MODE === 'mock'
+  config.mode === 'demo' &&
+  import.meta.env.DEV &&
+  import.meta.env.VITE_OWNER_MODE === 'mock'
     ? React.lazy(() => import('./admin/OwnerAdmin'))
     : null
 if (isOwner) document.title = 'Owner workspace | MANA NELA SIRI'
 
+const LiveOwner = React.lazy(() => import('./admin/LiveOwner'))
 function OwnerRoute() {
+  if (config.mode === 'api')
+    return (
+      <React.Suspense fallback={<p role="status">Loading workspace...</p>}>
+        <LiveOwner origin={config.origin} />
+      </React.Suspense>
+    )
   if (!OwnerAdmin)
     return (
       <main style={{ padding: '10vh 8vw' }}>

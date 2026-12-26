@@ -7,7 +7,9 @@ export function commerceConfig(mode: string | undefined, base?: string) {
     try {
       const url = new URL(base)
       if (
-        ['http:', 'https:'].includes(url.protocol) &&
+        (url.protocol === 'https:' ||
+          (url.protocol === 'http:' &&
+            ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))) &&
         url.pathname === '/' &&
         !url.username &&
         !url.password &&

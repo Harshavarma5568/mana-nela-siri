@@ -45,6 +45,7 @@ export type Command =
   | { kind: 'product'; id?: string; value: Content }
   | { kind: 'category'; id?: string; value: Omit<Category, 'id'> }
   | { kind: 'status'; id: string; action: Lifecycle }
+  | { kind: 'archiveCategory'; id: string }
   | { kind: 'move'; id: string; direction: -1 | 1 }
 function validateBase(row: unknown): asserts row is Record<string, unknown> & {
   id: string
@@ -180,6 +181,12 @@ export function applyEdit(current: Snapshot, command: Command): Snapshot {
       requireField(index >= 0, 'Category unavailable.')
       categories[index] = category
     }
+  } else if (command.kind === 'archiveCategory') {
+    requireField(
+      !products.some(p => p.categoryId === command.id),
+      'Category in use.',
+    )
+    next.categories = categories.filter(c => c.id !== command.id)
   } else if (command.kind === 'move') {
     const from = categories.findIndex(c => c.id === command.id)
     const to = from + command.direction

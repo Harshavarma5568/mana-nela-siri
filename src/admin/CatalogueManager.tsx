@@ -191,7 +191,11 @@ export function CatalogueManager({
   inventoryProduct: string
   manageVariants: (id: string) => void
   section: 'Products' | 'Categories' | 'Inventory'
-  client: PreviewCatalogue
+  client: {
+    request: PreviewCatalogue['request']
+    simulate?: PreviewCatalogue['simulate']
+    movements?: import('./ownerApi').OwnerApi['movements']
+  }
 }) {
   const [data, setData] = useState<Snapshot>()
   const [selectedProduct, setSelectedProduct] = useState(inventoryProduct)
@@ -229,7 +233,7 @@ export function CatalogueManager({
     setNotice('')
     try {
       if (command) {
-        client.simulate(fault)
+        client.simulate?.(fault)
         setFault('Normal')
       }
       const result = await client.request(
@@ -244,23 +248,27 @@ export function CatalogueManager({
       }
       setEditor(undefined)
       setNotice(
-        command
-          ? 'Saved in the development preview.'
-          : 'Latest preview loaded.',
+        !client.simulate
+          ? command
+            ? 'Saved.'
+            : 'Catalogue refreshed.'
+          : command
+            ? 'Saved in the development preview.'
+            : 'Latest preview loaded.',
       )
     } catch (error) {
       if (controller.signal.aborted) return
       if (error instanceof Conflict)
         setProblem({
           message:
-            'The catalogue changed. Reload the latest version before editing again.',
+            'Save conflict. Check for duplicate values or changed stock. Reload before editing again.',
           conflict: true,
         })
       else if (error instanceof InvalidEdit)
         setProblem({ message: error.message })
       else if (command)
         setProblem({
-          message: 'Unable to save. Retry your changes.',
+          message: 'Save unconfirmed. Retry unchanged or reload to verify.',
           retry: command,
         })
       else
@@ -343,28 +351,36 @@ export function CatalogueManager({
           </button>
         )}
       </div>
-      <div className="cm-context">
-        <p>
-          Preview only. Changes reset when you leave the owner session or
-          refresh.
-        </p>
-        <label>
-          Next save
-          <select
-            disabled={busy}
-            value={fault}
-            onChange={event => setFault(event.target.value as Fault)}
-          >
-            {['Normal', 'Conflict', 'Error'].map(f => (
-              <option key={f}>{f}</option>
-            ))}
-          </select>
-        </label>
-      </div>
+      {!client.simulate ? (
+        <button disabled={busy} onClick={() => void run()}>
+          Refresh
+        </button>
+      ) : (
+        <div className="cm-context">
+          <p>
+            Preview only. Changes reset when you leave the owner session or
+            refresh.
+          </p>
+          <label>
+            Next save
+            <select
+              disabled={busy}
+              value={fault}
+              onChange={event => setFault(event.target.value as Fault)}
+            >
+              {['Normal', 'Conflict', 'Error'].map(f => (
+                <option key={f}>{f}</option>
+              ))}
+            </select>
+          </label>
+        </div>
+      )}
       {!editor && !stockEditor && feedback}
-      <p role="status">{busy ? 'Updating preview…' : notice}</p>
+      <p role="status">{busy ? 'Updating…' : notice}</p>
       {inventory ? (
         <Inventory
+          key={data.revision}
+          movements={client.movements}
           data={data}
           product={selectedProduct}
           setProduct={setSelectedProduct}
@@ -396,6 +412,19 @@ export function CatalogueManager({
                 </small>
               </div>
               <div className="cm-actions">
+                {!client.simulate && (
+                  <button
+                    disabled={
+                      busy || data.products.some(p => p.categoryId === c.id)
+                    }
+                    onClick={() => {
+                      if (window.confirm('Archive ' + c.name + '?'))
+                        void run({ kind: 'archiveCategory', id: c.id })
+                    }}
+                  >
+                    Archive
+                  </button>
+                )}
                 <MoveButtons
                   name={c.name}
                   index={index}
@@ -428,6 +457,7 @@ export function CatalogueManager({
       )}
       {editor && (
         <CatalogueEditor
+          live={!client.simulate}
           data={data}
           editor={editor}
           close={() => edit()}

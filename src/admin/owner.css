@@ -535,3 +535,26 @@
     }
   }
 }
+
+.owner-app .oa-auth {
+  max-width: 440px;
+  margin: auto;
+  padding: 24px;
+  & form,
+  & label {
+    display: grid;
+    gap: 12px;
+    min-width: 0;
+  }
+  & input,
+  & button {
+    padding: 12px;
+    border: 1px solid var(--oa-line);
+    border-radius: 8px;
+    min-width: 0;
+  }
+  & button {
+    background: var(--oa-green);
+    color: white;
+  }
+}

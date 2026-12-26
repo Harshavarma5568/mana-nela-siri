@@ -1,36 +1,12 @@
+import { managementAdapter } from './managementAdapter'
+export { managementAdapter } from './managementAdapter'
 import { syntheticInventory } from '../demoStore'
 import { lowStockFixtures } from './fixtures'
 import { stockLabel, defaultThreshold } from './inventory'
 import { demoProducts } from '../demoCatalogue'
-import {
-  applyEdit,
-  Conflict,
-  validateSnapshot,
-  type Snapshot,
-  type Command,
-} from './management'
+import { applyEdit, type Snapshot } from './management'
 
 export type Fault = 'Normal' | 'Conflict' | 'Error'
-type Request = { revision: number; command: Command }
-type Source = (request: Request | null, signal: AbortSignal) => Promise<unknown>
-export function managementAdapter(source: Source) {
-  return async (
-    request: Request | null,
-    signal: AbortSignal,
-  ): Promise<Snapshot> => {
-    signal.throwIfAborted()
-    const response = await source(request, signal)
-    signal.throwIfAborted()
-    if (!response || typeof response !== 'object' || !('status' in response))
-      throw Error()
-    if (response.status === 409) throw new Conflict()
-    if (response.status !== 200 || !('data' in response)) throw Error()
-    validateSnapshot(response.data)
-    if (request && response.data.revision !== request.revision + 1)
-      throw Error()
-    return response.data
-  }
-}
 export function previewCatalogue(empty = false) {
   const categories = new Map<string, Snapshot['categories'][number]>()
   const products: Snapshot['products'] = empty

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
+import { PassThrough } from "node:stream";
 import { once } from "node:events";
 import test, { mock } from "node:test";
 import express from "express";
@@ -62,7 +63,8 @@ const db = {
 mock.module(new URL("../config/prisma.ts",import.meta.url),{namedExports:{prisma:db}});
 mock.module(new URL("../config/env.ts",import.meta.url),{namedExports:{env:settings}});
 const { adminRouter } = await import("./routes.js");
-const { provisionOwner } = await import("./provision.js");
+const { readOwner } = await import("./prompt.js");
+const { provisionOwner, provisionMessage } = await import("./provision.js");
 const app = express();
 let client = 0;
 app.use((req,_res,next) => {
@@ -217,18 +219,53 @@ test("production fails closed for missing or unsafe settings",async () => {
   await call("disabled",503);
 });
 
+test("hidden terminal preserves password spaces and accepts Windows line endings", async () => {
+  const secret = " " + password + " ";
+  async function prompt(repeat: string, confirmation: string) {
+    const input = new PassThrough();
+    const output = new PassThrough();
+    const answers = ["Synthetic", credentials.email, secret, repeat, confirmation];
+    let visible = "";
+    output.on("data", chunk => {
+      visible += chunk;
+      const answer = answers.shift();
+      setImmediate(() => input.write(answer + "\r\n"));
+    });
+    try {
+      return await readOwner(input, output);
+    } finally {
+      for (const value of ["Synthetic", credentials.email, password]) assert.ok(!visible.includes(value));
+    }
+  }
+  assert.equal((await prompt(secret, " CREATE ")).password, secret);
+  await assert.rejects(prompt(password, "CREATE"), /Passwords differ/);
+  await assert.rejects(prompt(secret, "create"), /Confirmation refused/);
+  assert.ok(!provisionMessage(new Error(password)).includes(password));
+});
+
+test("hidden prompt cancels on Windows Ctrl+C and EOF", async () => {
+  for (const key of ["\x03", ""]) {
+    const input = new PassThrough();
+    const result = readOwner(input, new PassThrough());
+    input.end(key);
+    await assert.rejects(result, { name: "AbortError" });
+  }
+});
+
 test("explicit bootstrap refuses weak passwords and existing owners",async () => {
   const input = {...credentials,name:"Test"};
-  await assert.rejects(provisionOwner({...input,password:"weak"}));
+  await assert.rejects(provisionOwner({...input,password:"weak"}), /at least 15/);
+  await assert.rejects(provisionOwner({...input,name:"  "}), /owner name/);
+  await assert.rejects(provisionOwner({...input,email:"invalid"}), /valid email/);
   user!.isActive = false;
-  await assert.rejects(provisionOwner(input));
+  await assert.rejects(provisionOwner(input), /matching account/);
   user = null;
   await provisionOwner(input);
   const created = user as typeof initial | null;
   assert.equal(created?.role,"OWNER");
   assert.notEqual(created?.passwordHash,password);
   assert.ok(!JSON.stringify(events).includes(password));
-  await assert.rejects(provisionOwner(input));
+  await assert.rejects(provisionOwner(input), /matching account/);
 });
 
 test("catalogue and inventory require owner, approved origin and CSRF", async () => {

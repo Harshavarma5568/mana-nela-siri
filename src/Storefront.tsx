@@ -1,15 +1,15 @@
-import { useState } from 'react'
+import { useContext, useState } from 'react'
 import { ArrowRight, ImageOff } from 'lucide-react'
 import type { CatalogueProduct } from './catalogue'
 import type { Inventory } from './cart'
 import { formatINR } from './currency'
 import fields from './assets/fields.svg'
-import { socialLinks } from './socialLinks'
+import { Profiles } from './publicSettings'
 
 export function SocialLinks() {
   return (
     <nav className="social-links" aria-label="Mana Nela Siri on social media">
-      {socialLinks.map(({ platform, href }) => (
+      {useContext(Profiles).map(({ platform, href }) => (
         <a
           key={platform}
           href={href}

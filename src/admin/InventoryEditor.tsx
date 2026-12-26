@@ -47,8 +47,7 @@ function AdjustmentFields({ row }: { row: StockRow }) {
         <textarea name="reason" required rows={3} />
       </label>
       <small>
-        Recorded in the session movement history. Do not enter customer
-        information.
+        Recorded in the movement history. Do not enter customer information.
       </small>
     </>
   )
@@ -126,6 +125,19 @@ function VariantFields({
             {price > 0 ? formatINR(price) : 'Enter whole paise'}
           </small>
         </label>
+        {(['unitLengthMm', 'unitWidthMm', 'unitHeightMm'] as const).map(key => (
+          <label key={key}>
+            {key.slice(4, -2)} (mm)
+            <input
+              name={key}
+              type="number"
+              required
+              min={1}
+              max={10000}
+              defaultValue={row?.[key] ?? ''}
+            />
+          </label>
+        ))}
         <label>
           Low-stock threshold
           <input
@@ -143,7 +155,7 @@ function VariantFields({
           name="active"
           defaultChecked={row?.active ?? false}
         />
-        Enable variant in preview
+        Enable variant
       </label>
       <small>
         Use actual measured weight including packaging. Stock is adjusted
@@ -214,13 +226,16 @@ export function InventoryEditor({
                 capacityMl: Number(field('capacity')),
                 pricePaise: Number(field('price')),
                 packedWeightGrams: Number(field('weight')),
+                unitLengthMm: Number(field('unitLengthMm')),
+                unitWidthMm: Number(field('unitWidthMm')),
+                unitHeightMm: Number(field('unitHeightMm')),
                 active: fields.has('active'),
                 threshold: Number(field('threshold')),
               },
             })
         }}
       >
-        <small>Development preview · In memory only</small>
+        <small>Inventory management</small>
         <h2 id="stock-title">
           {editor.kind === 'adjust'
             ? 'Adjust stock'

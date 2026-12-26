@@ -245,3 +245,33 @@ For local Razorpay test mode, use the existing inventory worker and isolated Pos
 Recover uncertain reservations in the same dialog. After gateway launch, check status on the original order. Closing or refreshing loses guest access. Only backend-confirmed allocated captures count as paid. Live orders never use the development simulation.
 
 Provider verification remains pending. Check method visibility, mobile UPI intent without QR, dismissal, failed payments, delayed capture and expiry. Confirm allocation and stock consumption once per order. Webhook delivery requires separate verification.
+
+### Phase 4.11.4 / Live owner administration
+
+Use the Phase 4.11.3 local API configuration and the approved backend owner origin matching http://127.0.0.1:5175. Open http://127.0.0.1:5175/admin. API mode takes precedence over the development mock flag. The server owns the HttpOnly session cookie. The client keeps CSRF in memory and locks at the expiry reported at login or restoration. Reload to restore a still-valid session. Password changes end the session.
+
+The dashboard reads catalogue and stock counts. Orders, payments, shipping, messaging, reports and business settings remain outside this live UI. Product images are limited to existing optimized files. Uploads are disabled. Publication requires a visible category, description, image with alt text and an enabled variant with measured weight and dimensions. Stock history shows owner adjustments in pages of 25, filtered within each page. Refresh for new reservations. Retry an uncertain adjustment unchanged in the same dialog to reuse its key and revision. After a conflict, reload and reconcile against history before submitting again.
+
+Browser acceptance remains pending on the isolated database.
+
+1. Sign in with the existing owner, reload, check real counts, keyboard navigation and mobile layout. Verify no preview controls or application storage of credentials.
+2. With approved test records, create a category and draft, choose an image, set alt text and enter actual variant measurements and prices. Verify publication, editing, unpublish, republish and archive on disposable records only.
+3. Compare reserved, physical and available units. Check adjustment history, interrupted retry and stale edits across two tabs. Confirm one movement per successful adjustment.
+4. Verify expiry, sign-out and reload hide private content. Leave the existing password unchanged. Test password changes only in automated fixtures.
+
+The Windows bootstrap keeps hidden prompts and cancels on Ctrl+C or EOF. No second owner is required. Synthetic prompt tests passed. Interactive provisioning was intentionally skipped. The local runner could not load tsx due to a Windows user lookup error. Compiled owner suites passed 33 of 111 tests with 78 HTTP fetch failures under restricted loopback access.
+
+## Phase 4.11.5 through 4.11.7 ? integration worktree
+
+The dashboard and Orders use authenticated operations snapshots. Only the server-selected queue offers advancement. Search and status filters run on the server. Eligibility is evaluated after pagination, so an empty page can have a next page. All orders and full detail are read-only. Use the packing measurements in full detail to confirm grams at dispatch. Record business dates in IST. Tracking is manual. Conflicts require a fresh snapshot. For an interrupted write check history before resubmitting, especially payment notes which are append-only. Review notes never settle a payment. WhatsApp retry queues only. Keep outbound workers and external payment processing disabled.
+
+Reports apply inclusive IST dates and show inventory as of retrieval. Stock preferences filter the on-screen report only. CSV files use authenticated server exports and can contain private records. Net totals remain unavailable without complete refund data. Public settings publish store name, contact information, profiles, homepage text and metadata. Internal policy text does not change checkout rules. Production requires explicit API mode and HTTPS except on loopback. Guest access remains in memory and ends on reload, checkout closure or token expiry.
+
+### Acceptance on an isolated database
+
+1. Sign in at /admin, reload, compare the dashboard and Orders, search and filter across pages. Compare paid, expired, unpaid, unallocated and disputed fixtures. Check blocked cases have no advance button.
+2. Keep a corresponding authorized guest checkout open. Advance a paid test order from awaiting packing through packing, ready for dispatch, dispatched, in transit and delivered. Enter measured dimensions, grams and a test India Post reference. Verify stale edits in a second tab fail, double clicks record one event and guest confirmation and tracking refresh match the owner record.
+3. Review a payment, compare audit actions, inspect notification delivery history and queue an eligible retry with sending disabled. Compare reports against known records, check date boundaries and all five CSV exports. Verify empty and unavailable states.
+4. Edit disposable settings, verify storefront text, metadata and links after reload. Check stale settings, session expiry, unauthorized routes, sign-out and mobile navigation.
+
+Frontend suite passed 289 tests. Lint, format, TypeScript and API production build passed after corrections. Final focused rerun passed 40 tests. Backend compiled successfully. Windows user lookup blocked tsx. Compiled tests with test module references adjusted to JS passed 77 of 185. All 108 failures reported fetch errors and an independent loopback probe returned EACCES. HTTP and browser acceptance remain pending. No deployment or service restart.

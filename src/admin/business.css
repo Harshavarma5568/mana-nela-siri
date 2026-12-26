@@ -1,0 +1,63 @@
+﻿.owner-app .oa-business {
+  min-width: 0;
+  border: 0;
+  padding: var(--oa-gap);
+  overflow-wrap: anywhere;
+  & form {
+    display: flex;
+    align-items: end;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-block: 12px;
+  }
+  & label {
+    display: grid;
+    gap: 4px;
+    max-width: 100%;
+  }
+  & input,
+  & textarea,
+  & select {
+    border: 1px solid var(--oa-line);
+    border-radius: 7px;
+    padding: 9px;
+    min-width: 0;
+    max-width: 100%;
+  }
+  & button {
+    background: var(--oa-green);
+    color: white;
+    border-radius: 7px;
+    padding-inline: 12px;
+    margin: 4px;
+  }
+  & button:disabled {
+    opacity: 0.55;
+  }
+  & details,
+  & dl > div {
+    padding-block: 6px;
+    border-bottom: 1px solid var(--oa-line);
+  }
+  & summary {
+    cursor: pointer;
+    padding: 8px 0;
+  }
+  & dl {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+    gap: 10px;
+  }
+  & dl > div:has(ol, dl) {
+    grid-column: 1/-1;
+  }
+  & dt {
+    text-transform: capitalize;
+  }
+  & dd {
+    margin: 0;
+  }
+  & ol {
+    padding-left: 18px;
+  }
+}

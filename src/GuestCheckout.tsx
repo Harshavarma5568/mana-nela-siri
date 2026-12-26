@@ -1,3 +1,4 @@
+import { LiveReceipt } from './LiveReceipt'
 import { LivePayment } from './LivePayment'
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import {
@@ -58,6 +59,7 @@ export default function GuestCheckout({
   const [conflict, setConflict] = useState(false)
   const [reservation, setReservation] = useState<Reservation>()
   const [preview, setPreview] = useState<GuestPreview>()
+  const [checkReceipt, requestReceipt] = useState(false)
   const [confirmed, setConfirmed] = useState(false)
   const until = reservation?.until
   const { choice } = context
@@ -222,7 +224,7 @@ export default function GuestCheckout({
             : 'Payment requires confirmation from the store.'
           : 'Development simulation only. Use fictional details. No order, stock hold or payment will be made.'}
       </p>
-      {preview && receipt ? (
+      {!live && preview && receipt ? (
         <OrderDetails preview={preview} receipt={receipt} />
       ) : (
         <>
@@ -316,12 +318,26 @@ export default function GuestCheckout({
                         : 'Stock reservation expired.'}
                     </p>
                   )}
-                  <LivePayment
-                    origin={context.origin}
-                    order={receipt.order}
-                    expired={holdExpired}
-                    onConfirmed={() => setConfirmed(true)}
-                  />
+                  {confirmed || checkReceipt ? (
+                    <LiveReceipt
+                      key={String(confirmed)}
+                      origin={context.origin}
+                      receipt={receipt}
+                      onVerified={setConfirmed}
+                    />
+                  ) : (
+                    <button type="button" onClick={() => requestReceipt(true)}>
+                      Check order confirmation
+                    </button>
+                  )}
+                  {!confirmed && (
+                    <LivePayment
+                      origin={context.origin}
+                      order={receipt.order}
+                      expired={holdExpired}
+                      onConfirmed={() => setConfirmed(true)}
+                    />
+                  )}
                 </section>
               ) : (
                 <PaymentPreview receipt={receipt} onCapture={setPreview} />

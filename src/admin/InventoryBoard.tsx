@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Boxes, PackageCheck, PackageOpen, TriangleAlert } from 'lucide-react'
 import { Metric, Panel } from './components'
 import { formatINR } from '../currency'
@@ -8,11 +8,13 @@ import type { StockEditor } from './InventoryEditor'
 import './inventory.css'
 
 export function Inventory({
+  movements,
   data,
   product,
   setProduct,
   edit,
 }: {
+  movements?: import('./ownerApi').OwnerApi['movements']
   data: Snapshot
   product: string
   setProduct: (id: string) => void
@@ -34,9 +36,29 @@ export function Inventory({
     )
   })
   const ids = new Set(rows.map(row => row.id))
-  const history = data.inventory.movements.filter(entry =>
-    ids.has(entry.variantId),
-  )
+  const [page, setPage] = useState(1)
+  const [ledger, setLedger] = useState<
+    Snapshot['inventory']['movements'] | null
+  >()
+  useEffect(() => {
+    if (!movements) return
+    const controller = new AbortController()
+    movements(page, controller.signal)
+      .then(rows => {
+        if (!controller.signal.aborted) setLedger(rows)
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setLedger(null)
+      })
+    return () => controller.abort()
+  }, [page, movements])
+  function go(n: number) {
+    setLedger(undefined)
+    setPage(n)
+  }
+  const history = (
+    movements ? (ledger ?? []) : data.inventory.movements
+  ).filter(entry => ids.has(entry.variantId))
   const low = rows.filter(row => stockLabel(row) === 'Low stock').length
   const out = rows.filter(row => row.available === 0).length
   return (
@@ -67,7 +89,10 @@ export function Inventory({
           note="No available units"
         />
       </div>
-      <Panel title="Variant inventory" aside="Synthetic stock · Session only">
+      <Panel
+        title="Variant inventory"
+        aside={movements ? 'Live stock' : 'Synthetic stock'}
+      >
         <div className="cm-filters">
           <label>
             Search
@@ -173,6 +198,19 @@ export function Inventory({
                             ? 'Weight unknown'
                             : row.packedWeightGrams + ' g packed'}
                         </small>
+                        {movements && (
+                          <small>
+                            {row.unitLengthMm &&
+                            row.unitWidthMm &&
+                            row.unitHeightMm
+                              ? [
+                                  row.unitLengthMm,
+                                  row.unitWidthMm,
+                                  row.unitHeightMm,
+                                ].join(' x ') + ' mm'
+                              : 'Dimensions incomplete'}
+                          </small>
+                        )}
                       </td>
                       <td>{formatINR(row.pricePaise)}</td>
                       <td>{row.physical}</td>
@@ -226,8 +264,28 @@ export function Inventory({
         )}
       </Panel>
       <Panel title="Movement history" aside="Filtered variants · Newest first">
-        {!history.length ? (
-          <p>No adjustments for these variants.</p>
+        {movements && (
+          <footer>
+            <button disabled={page === 1} onClick={() => go(page - 1)}>
+              Previous
+            </button>
+            Adjustment page {page}
+            <button
+              disabled={ledger?.length !== 25}
+              onClick={() => go(page + 1)}
+            >
+              Next
+            </button>
+          </footer>
+        )}
+        {movements && !ledger ? (
+          ledger === null ? (
+            <p role="alert">History unavailable. Refresh inventory to retry.</p>
+          ) : (
+            <p role="status">Loading history...</p>
+          )
+        ) : !history.length ? (
+          <p>No matching adjustments on this page.</p>
         ) : (
           <div
             className="cm-scroll"

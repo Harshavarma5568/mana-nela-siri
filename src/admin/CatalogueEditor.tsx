@@ -70,12 +70,14 @@ function IdentityFields({ name, slug }: { name?: string; slug?: string }) {
 function ProductFields({
   product,
   categories,
+  live,
   images,
   change,
   loading,
 }: {
   product?: Product
   categories: Category[]
+  live: boolean
   images: Content['images']
   change: (next: Content['images']) => void
   loading: (busy: boolean) => void
@@ -127,6 +129,7 @@ function ProductFields({
       <label>
         Product images
         <input
+          disabled={live}
           type="file"
           multiple
           accept={imageTypes.join(',')}
@@ -137,9 +140,46 @@ function ProductFields({
           }}
         />
       </label>
-      <small>
-        JPEG, PNG or WebP up to 5 MiB each. First image is the cover.
-      </small>
+      {live ? (
+        <label>
+          Uploads unavailable. Choose an existing image
+          <select
+            value=""
+            disabled={images.length >= 12}
+            onChange={e => {
+              if (e.target.value)
+                update([
+                  ...images,
+                  {
+                    id: crypto.randomUUID(),
+                    imageUrl:
+                      import.meta.env.BASE_URL +
+                      'optimized/' +
+                      e.target.value +
+                      '.webp',
+                    altText: '',
+                    sortOrder: images.length,
+                  },
+                ])
+            }}
+          >
+            <option value="">Choose image</option>
+            {[
+              'coconut-oil',
+              'kusuma-oil',
+              'pure-peanut-oil',
+              'sesame-oil',
+              'sunflower-oil',
+            ].map(name => (
+              <option key={name}>{name}</option>
+            ))}
+          </select>
+        </label>
+      ) : (
+        <small>
+          JPEG, PNG or WebP up to 5 MiB each. First image is the cover.
+        </small>
+      )}
       {error && <p role="alert">{error}</p>}
       {images.map((image, index) => (
         <div key={image.id} className="cm-image">
@@ -194,6 +234,7 @@ function ProductFields({
   )
 }
 export function CatalogueEditor({
+  live,
   editor,
   data,
   save,
@@ -202,6 +243,7 @@ export function CatalogueEditor({
   retry,
   feedback,
 }: {
+  live: boolean
   editor: Editor
   data: Snapshot
   save: Submit
@@ -282,7 +324,7 @@ export function CatalogueEditor({
           )
         }}
       >
-        <small>Development preview · In memory only</small>
+        <small>{live ? 'Live catalogue' : 'Development preview'}</small>
         <h2 id="cm-title">{title}</h2>
         <fieldset disabled={busy || reading}>
           {editor.kind === 'category' ? (
@@ -297,13 +339,14 @@ export function CatalogueEditor({
                   name="visible"
                   defaultChecked={editor.category?.visible ?? true}
                 />
-                Visible in preview
+                Visible
               </label>
             </>
           ) : editor.kind === 'product' ? (
             <ProductFields
               product={editor.product}
               categories={data.categories}
+              live={live}
               images={images}
               change={setImages}
               loading={setReading}
@@ -311,8 +354,10 @@ export function CatalogueEditor({
           ) : (
             <p>
               {editor.action === 'Archive'
-                ? 'Archiving is final in this session. Product and variant references are retained.'
-                : 'This changes only the sample publication status. The storefront and order history stay unchanged.'}
+                ? 'Archiving is final. Product and variant references are retained.'
+                : live
+                  ? 'This changes publication on the live storefront.'
+                  : 'This changes only the sample publication status. The storefront and order history stay unchanged.'}
             </p>
           )}
         </fieldset>

@@ -1,3 +1,4 @@
+import { WorkspaceShell } from './Workspace'
 import { useEffect, useRef, useState } from 'react'
 import {
   LayoutDashboard,
@@ -10,10 +11,6 @@ import {
   Bell,
   ChartColumn,
   Settings,
-  LogOut,
-  Menu,
-  X,
-  ChevronRight,
 } from 'lucide-react'
 import { decodeSession, type OwnerSession } from './session'
 import { previewAdapter, scenarios, type Scenario } from './fixtures'
@@ -64,121 +61,67 @@ function Workspace({
   const [catalogue] = useState(() => previewCatalogue(empty))
   const [inventoryProduct, setInventoryProduct] = useState('')
   const [current, setCurrent] = useState<Section>('Dashboard')
-  const [open, setOpen] = useState(false)
-  const content = useRef<HTMLElement>(null)
-  const toggle = useRef<HTMLButtonElement>(null)
   function navigate(label: Section, productId = '') {
-    if (label !== current && !canLeave(dirty)) return
+    if (label !== current && !canLeave(dirty)) return false
     setInventoryProduct(productId)
     setCurrent(label)
-    setOpen(false)
-    content.current?.focus()
     window.scrollTo(0, 0)
+    return true
   }
   return (
-    <div className="oa-layout">
-      <a className="oa-skip" href="#owner-content">
-        Skip to workspace
-      </a>
-      <aside
-        onKeyDown={event => {
-          if (event.key === 'Escape' && open) {
-            setOpen(false)
-            toggle.current?.focus()
-          }
-        }}
-      >
-        <div className="oa-brand">
-          <img src={import.meta.env.BASE_URL + 'optimized/logo.webp'} alt="" />
-          <div>
-            Mana Nela Siri<small>Owner workspace</small>
-          </div>
-          <button
-            ref={toggle}
-            aria-label="Toggle navigation"
-            aria-expanded={open}
-            aria-controls="owner-nav"
-            onClick={() => setOpen(!open)}
-          >
-            {open ? <X /> : <Menu />}
-          </button>
-        </div>
-        <nav
-          id="owner-nav"
-          aria-label="Owner"
-          className={open ? 'oa-open' : ''}
-        >
-          {sections.map(([label, Icon]) => (
-            <button
-              key={label}
-              aria-current={current === label ? 'page' : undefined}
-              onClick={() => navigate(label)}
-            >
-              <Icon size={18} aria-hidden="true" />
-              {label}
-            </button>
-          ))}
-          <button
-            className="oa-exit"
-            onClick={() => {
-              if (canLeave(dirty)) logout()
-            }}
-          >
-            <LogOut size={18} aria-hidden="true" />
-            End preview
-          </button>
-        </nav>
-      </aside>
-      <main ref={content} tabIndex={-1} id="owner-content">
-        <div className="oa-crumb">
-          Owner <ChevronRight size={14} aria-hidden="true" />
-          {current}
-        </div>
-        {current === 'Payments' || current === 'Notifications' ? (
-          <LedgerView
-            key={current}
-            client={ledger}
-            notifications={current === 'Notifications'}
+    <WorkspaceShell
+      sections={sections}
+      current={current}
+      select={navigate}
+      exit="End preview"
+      logout={() => {
+        if (canLeave(dirty)) logout()
+      }}
+    >
+      {current === 'Payments' || current === 'Notifications' ? (
+        <LedgerView
+          key={current}
+          client={ledger}
+          notifications={current === 'Notifications'}
+        />
+      ) : current === 'Orders' || current === 'Shipping' ? (
+        <OperationsView key={current} section={current} client={operations} />
+      ) : current === 'Products' ||
+        current === 'Categories' ||
+        current === 'Inventory' ? (
+        <CatalogueManager
+          key={current + inventoryProduct}
+          inventoryProduct={inventoryProduct}
+          manageVariants={id => navigate('Inventory', id)}
+          section={current}
+          client={catalogue}
+        />
+      ) : current === 'Reports' ? (
+        <Reports
+          operations={operations}
+          ledger={ledger}
+          catalogue={catalogue}
+          lowOnly={settings.read().stock === 'Low and out of stock'}
+        />
+      ) : current === 'Settings' ? (
+        <SettingsView client={settings} dirty={dirty} />
+      ) : empty ? (
+        <>
+          <h1>Dashboard</h1>
+          <Notice
+            title="No activity yet"
+            description="No sample orders or inventory alerts for this period."
           />
-        ) : current === 'Orders' || current === 'Shipping' ? (
-          <OperationsView key={current} section={current} client={operations} />
-        ) : current === 'Products' ||
-          current === 'Categories' ||
-          current === 'Inventory' ? (
-          <CatalogueManager
-            key={current + inventoryProduct}
-            inventoryProduct={inventoryProduct}
-            manageVariants={id => navigate('Inventory', id)}
-            section={current}
-            client={catalogue}
-          />
-        ) : current === 'Reports' ? (
-          <Reports
-            operations={operations}
-            ledger={ledger}
-            catalogue={catalogue}
-            lowOnly={settings.read().stock === 'Low and out of stock'}
-          />
-        ) : current === 'Settings' ? (
-          <SettingsView client={settings} dirty={dirty} />
-        ) : empty ? (
-          <>
-            <h1>Dashboard</h1>
-            <Notice
-              title="No activity yet"
-              description="No sample orders or inventory alerts for this period."
-            />
-          </>
-        ) : (
-          <Dashboard
-            ledger={ledger.summary()}
-            navigate={navigate}
-            summary={operations.summary()}
-            alerts={catalogue.alerts()}
-          />
-        )}
-      </main>
-    </div>
+        </>
+      ) : (
+        <Dashboard
+          ledger={ledger.summary()}
+          navigate={navigate}
+          summary={operations.summary()}
+          alerts={catalogue.alerts()}
+        />
+      )}
+    </WorkspaceShell>
   )
 }
 

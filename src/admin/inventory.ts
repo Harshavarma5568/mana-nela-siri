@@ -6,7 +6,13 @@ import { record, requireField, text } from './validation'
 export type VariantFields = Pick<
   CatalogueVariant,
   'sku' | 'packLabel' | 'pricePaise' | 'capacityMl' | 'packedWeightGrams'
-> & { active: boolean; threshold: number }
+> & {
+  active: boolean
+  threshold: number
+  unitLengthMm?: number | null
+  unitWidthMm?: number | null
+  unitHeightMm?: number | null
+}
 export type StockRow = VariantFields & {
   id: string
   productId: string
@@ -109,7 +115,10 @@ export function validateInventory(
       'Enter a measured packed weight in whole grams.',
     )
     requireField(
-      whole(row.threshold) &&
+      [row.unitLengthMm, row.unitWidthMm, row.unitHeightMm].every(
+        n => n == null || (whole(n, 1) && n <= 10000),
+      ) &&
+        whole(row.threshold) &&
         whole(row.physical) &&
         whole(row.reserved) &&
         whole(row.available) &&
