@@ -1,10 +1,12 @@
-﻿import { randomBytes } from "node:crypto";
+import { services, type Service } from "./shipping-policy.js";
+import { loadCart, quoteData } from "./shipping.service.js";
+import { randomBytes } from "node:crypto";
 import { OrderStatus, Prisma } from "@prisma/client";
 
 import { prisma } from "../config/prisma.js";
 import {
   InventoryError,
-  reserveOrderStock,
+  reserveStockInTransaction, serializableTransaction,
 } from "./inventory.service.js";
 
 export class CheckoutError extends Error {
@@ -18,6 +20,8 @@ export class CheckoutError extends Error {
 }
 
 export interface CheckoutInput {
+  shippingQuoteId: string;
+  shippingServiceId: Service;
   customerName: string;
   customerMobile: string;
   addressLine1: string;
@@ -30,41 +34,10 @@ export interface CheckoutInput {
   }>;
 }
 
-function normalizeItems(items: CheckoutInput["items"]) {
-  if (!Array.isArray(items) || items.length === 0 || items.length > 20) {
-    throw new CheckoutError("Your cart must contain between 1 and 20 items.", "INVALID_CART");
-  }
-
-  const aggregated = new Map<string, number>();
-
-  for (const item of items) {
-    if (
-      typeof item.productVariantId !== "string" ||
-      !item.productVariantId.trim() ||
-      !Number.isSafeInteger(item.quantity) ||
-      item.quantity < 1 ||
-      item.quantity > 100
-    ) {
-      throw new CheckoutError("One or more cart items are invalid.", "INVALID_ITEM");
-    }
-
-    const id = item.productVariantId.trim();
-    const quantity = (aggregated.get(id) ?? 0) + item.quantity;
-
-    if (!Number.isSafeInteger(quantity) || quantity > 100) {
-      throw new CheckoutError("The requested item quantity is too high.", "INVALID_QUANTITY");
-    }
-
-    aggregated.set(id, quantity);
-  }
-
-  return [...aggregated.entries()]
-    .map(([productVariantId, quantity]) => ({ productVariantId, quantity }))
-    .sort((a, b) => a.productVariantId.localeCompare(b.productVariantId));
-}
-
 function sameCheckoutRequest(
   order: {
+    shippingQuoteId: string | null;
+    shippingService: string | null;
     customerName: string;
     customerMobile: string;
     shippingAddress1: string;
@@ -74,7 +47,7 @@ function sameCheckoutRequest(
     items: Array<{ productVariantId: string | null; quantity: number }>;
   },
   input: CheckoutInput,
-  items: ReturnType<typeof normalizeItems>,
+  items: CheckoutInput["items"],
 ) {
   const savedItems = order.items
     .map((item) => ({
@@ -84,6 +57,8 @@ function sameCheckoutRequest(
     .sort((a, b) => (a.productVariantId ?? "").localeCompare(b.productVariantId ?? ""));
 
   return (
+    order.shippingQuoteId === input.shippingQuoteId &&
+    order.shippingService === services[input.shippingServiceId].service &&
     order.customerName === input.customerName.trim() &&
     order.customerMobile === input.customerMobile &&
     order.shippingAddress1 === input.addressLine1.trim() &&
@@ -102,11 +77,11 @@ function sameCheckoutRequest(
 async function getExistingCheckout(
   idempotencyKey: string,
   input: CheckoutInput,
-  items: ReturnType<typeof normalizeItems>,
+  items: CheckoutInput["items"],
 ) {
   const order = await prisma.order.findUnique({
     where: { checkoutIdempotencyKey: idempotencyKey },
-    include: { items: true },
+    include: { items: true, stockReservations: true },
   });
 
   if (!order) return null;
@@ -125,181 +100,100 @@ async function getExistingCheckout(
     );
   }
 
-  try {
-    const reservation = await reserveOrderStock(
-      order.id,
-      items.map((item) => ({
-        productVariantId: item.productVariantId,
-        quantity: item.quantity,
-      })),
-    );
-
-    return {
-      order,
-      reservation,
-      alreadyCreated: true,
-    };
-  } catch (error) {
-    if (error instanceof InventoryError) {
-      throw new CheckoutError(error.message, error.code);
-    }
-    throw error;
-  }
+  const holds = order.stockReservations;
+  if (holds.length !== items.length || !items.every(item => holds.some(h =>
+    h.productVariantId === item.productVariantId && h.quantity === item.quantity &&
+    h.status === "ACTIVE" && h.expiresAt.getTime() > Date.now()
+  ))) throw new CheckoutError("Reservation no longer active.", "STOCK");
+  return { order, reservation: { expiresAt: holds[0].expiresAt }, alreadyCreated: true };
 }
 
-export async function createCheckout(
-  input: CheckoutInput,
-  idempotencyKey: string,
-) {
-  if (!idempotencyKey || idempotencyKey.length > 128) {
-    throw new CheckoutError("A valid Idempotency-Key header is required.", "INVALID_IDEMPOTENCY_KEY");
-  }
+function invalidQuote(): never {
+  throw new CheckoutError("Shipping changed or expired. Check delivery again.", "QUOTE");
+}
 
-  const items = normalizeItems(input.items);
+async function calculate(tx: Prisma.TransactionClient, input: CheckoutInput) {
+  const quote = await tx.shippingQuote.findUnique({
+    where: { id: input.shippingQuoteId }, include: { order: { select: { id: true } } },
+  });
+  if (!quote || quote.order || !quote.isAvailable || quote.unavailableReason !== null ||
+      quote.expiresAt.getTime() <= Date.now()) invalidQuote();
+  const cart = await loadCart(tx, input);
+  if (!cart) invalidQuote();
+  const expected = quoteData(cart, input.shippingServiceId, quote.quoteGroupId, quote.expiresAt);
+  if (!expected || expected.id.split(".")[0] !== quote.id.split(".")[0] ||
+      expected.service !== quote.service || expected.destinationPincode !== quote.destinationPincode ||
+      expected.tariffVersion !== quote.tariffVersion || expected.tariffSource !== quote.tariffSource ||
+      expected.actualWeightGrams !== quote.actualWeightGrams ||
+      expected.volumetricWeightGrams !== quote.volumetricWeightGrams ||
+      expected.chargeableWeightGrams !== quote.chargeableWeightGrams ||
+      expected.shippingFeePaise !== quote.shippingFeePaise) invalidQuote();
+  if (expected.id !== quote.id) throw new CheckoutError("Prices changed.", "PRICE");
 
-  const existing = await getExistingCheckout(idempotencyKey, input, items);
+  const items = cart.lines.map(({variant, quantity}) => {
+    if (variant.stockQuantity < quantity) throw new CheckoutError("Insufficient stock.", "STOCK");
+    const unitPricePaise = variant.pricePaise;
+    if (!Number.isSafeInteger(unitPricePaise) || unitPricePaise <= 0)
+      throw new CheckoutError("Invalid price.", "PRICE");
+    return {
+      productVariantId: variant.id, productName: variant.product.name, variantLabel: variant.packLabel,
+      sku: variant.sku, unitPricePaise, quantity, lineTotalPaise: quantity * unitPricePaise,
+    };
+  });
+  const subtotalPaise = items.reduce((sum, item) => sum + item.lineTotalPaise, 0);
+  const shippingFeePaise = expected.shippingFeePaise;
+  const totalPaise = subtotalPaise + shippingFeePaise;
+  if (!Number.isSafeInteger(totalPaise) || totalPaise > 2_000_000_000)
+    throw new CheckoutError("Invalid total.", "PRICE");
+  return {
+    pin: cart.pin, quote, items,
+    amounts: { subtotalPaise, shippingFeePaise, taxPaise: 0, totalPaise },
+  };
+}
+
+export async function reviewCheckout(input: CheckoutInput) {
+  const { items, amounts } = await serializableTransaction(tx => calculate(tx, input));
+  return { items, ...amounts };
+}
+
+export async function createCheckout(input: CheckoutInput, idempotencyKey: string) {
+  if (!idempotencyKey.trim() || idempotencyKey.length > 128)
+    throw new CheckoutError("Invalid checkout key.", "INVALID_IDEMPOTENCY_KEY");
+
+  const sorted = [...input.items].sort((a,b) => a.productVariantId.localeCompare(b.productVariantId));
+  const existing = await getExistingCheckout(idempotencyKey, input, sorted);
   if (existing) return existing;
 
-  const shipping = await prisma.shippingPincode.findUnique({
-    where: { pincode: input.pincode },
-    select: {
-      pincode: true,
-      city: true,
-      state: true,
-      shippingFeePaise: true,
-      isServiceable: true,
-    },
-  });
-
-  if (!shipping || !shipping.isServiceable) {
-    throw new CheckoutError("Delivery is not available at this pincode.", "PINCODE_NOT_SERVICEABLE");
-  }
-
-  const variants = await prisma.productVariant.findMany({
-    where: {
-      id: { in: items.map((item) => item.productVariantId) },
-      isActive: true,
-      product: { isActive: true },
-    },
-    select: {
-      id: true,
-      sku: true,
-      packLabel: true,
-      pricePaise: true,
-      product: { select: { name: true } },
-    },
-  });
-
-  if (variants.length !== items.length) {
-    throw new CheckoutError(
-      "One or more products are unavailable. Please refresh your cart.",
-      "PRODUCT_UNAVAILABLE",
-    );
-  }
-
-  const variantMap = new Map(variants.map((variant) => [variant.id, variant]));
-  let subtotalPaise = 0;
-
-  const orderItems = items.map((item) => {
-    const variant = variantMap.get(item.productVariantId);
-
-    if (!variant || !Number.isSafeInteger(variant.pricePaise) || variant.pricePaise < 0) {
-      throw new CheckoutError("A product price is invalid.", "INVALID_PRODUCT_PRICE");
-    }
-
-    const lineTotalPaise = variant.pricePaise * item.quantity;
-
-    if (!Number.isSafeInteger(lineTotalPaise) || lineTotalPaise > 2_000_000_000) {
-      throw new CheckoutError("The cart total is too large.", "CART_TOTAL_INVALID");
-    }
-
-    subtotalPaise += lineTotalPaise;
-
-    return {
-      productVariantId: variant.id,
-      productName: variant.product.name,
-      variantLabel: variant.packLabel,
-      sku: variant.sku,
-      unitPricePaise: variant.pricePaise,
-      quantity: item.quantity,
-      lineTotalPaise,
-    };
-  });
-
-  const totalPaise = subtotalPaise + shipping.shippingFeePaise;
-
-  if (
-    !Number.isSafeInteger(shipping.shippingFeePaise) ||
-    shipping.shippingFeePaise < 0 ||
-    !Number.isSafeInteger(totalPaise) ||
-    totalPaise <= 0 ||
-    totalPaise > 2_000_000_000
-  ) {
-    throw new CheckoutError("The checkout total is invalid.", "CHECKOUT_TOTAL_INVALID");
-  }
-
-  let order;
-
   try {
-    order = await prisma.order.create({
-      data: {
-        orderNumber: `MNS-${Date.now()}-${randomBytes(4).toString("hex").toUpperCase()}`,
-        checkoutIdempotencyKey: idempotencyKey,
-        status: OrderStatus.PENDING_PAYMENT,
-        customerName: input.customerName.trim(),
-        customerMobile: input.customerMobile,
-        shippingAddress1: input.addressLine1.trim(),
-        shippingAddress2: input.addressLine2?.trim() || null,
-        landmark: input.landmark?.trim() || null,
-        pincode: shipping.pincode,
-        city: shipping.city,
-        state: shipping.state,
-        subtotalPaise,
-        shippingFeePaise: shipping.shippingFeePaise,
-        taxPaise: 0,
-        totalPaise,
-        items: { create: orderItems },
-      },
-      include: { items: true },
+    return await serializableTransaction(async tx => {
+      const { pin, quote, items, amounts } = await calculate(tx, input);
+      const order = await tx.order.create({
+        data: {
+          orderNumber: "MNS-" + Date.now() + "-" + randomBytes(4).toString("hex").toUpperCase(),
+          checkoutIdempotencyKey: idempotencyKey,
+          shippingQuoteId: quote.id, shippingService: quote.service,
+          status: OrderStatus.PENDING_PAYMENT,
+          customerName: input.customerName.trim(), customerMobile: input.customerMobile,
+          shippingAddress1: input.addressLine1.trim(), shippingAddress2: input.addressLine2?.trim() || null,
+          landmark: input.landmark?.trim() || null,
+          pincode: pin.pincode, city: pin.city, state: pin.state,
+          ...amounts, items: { create: items },
+        },
+        include: { items: true },
+      });
+      const reservation = await reserveStockInTransaction(tx, order.id, sorted);
+      if (quote.expiresAt.getTime() <= Date.now()) invalidQuote();
+      return { order, reservation, alreadyCreated: false };
     });
   } catch (error) {
-    if (
-      error instanceof Prisma.PrismaClientKnownRequestError &&
-      error.code === "P2002"
-    ) {
-      const duplicate = await getExistingCheckout(idempotencyKey, input, items);
-      if (duplicate) return duplicate;
+    if (error instanceof InventoryError) throw new CheckoutError(error.message, "STOCK");
+    // A concurrent winner may have committed between the initial read and a retry.
+    if (error instanceof CheckoutError ||
+        (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002")) {
+      const winner = await getExistingCheckout(idempotencyKey, input, sorted);
+      if (winner) return winner;
+      if (!(error instanceof CheckoutError)) invalidQuote();
     }
-    throw error;
-  }
-
-  try {
-    const reservation = await reserveOrderStock(
-      order.id,
-      items.map((item) => ({
-        productVariantId: item.productVariantId,
-        quantity: item.quantity,
-      })),
-    );
-
-    return {
-      order,
-      reservation,
-      alreadyCreated: false,
-    };
-  } catch (error) {
-    await prisma.order.updateMany({
-      where: {
-        id: order.id,
-        status: OrderStatus.PENDING_PAYMENT,
-      },
-      data: { status: OrderStatus.CANCELLED },
-    });
-
-    if (error instanceof InventoryError) {
-      throw new CheckoutError(error.message, error.code);
-    }
-
     throw error;
   }
 }

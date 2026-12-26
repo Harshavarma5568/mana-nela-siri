@@ -1,9 +1,10 @@
-﻿import { Router } from "express";
+import { cartSchema } from "./shipping.routes.js";
+import { Router } from "express";
 import { z } from "zod";
 
 import {
   CheckoutError,
-  createCheckout,
+  createCheckout, reviewCheckout,
 } from "../services/checkout.service.js";
 
 const router = Router();
@@ -14,40 +15,12 @@ const checkoutSchema = z.object({
   addressLine1: z.string().trim().min(5).max(200),
   addressLine2: z.string().trim().max(200).optional(),
   landmark: z.string().trim().max(120).optional(),
-  pincode: z.string().regex(/^[1-9][0-9]{5}$/, "Enter a valid six-digit Indian pincode."),
-  items: z.array(
-    z.object({
-      productVariantId: z.string().trim().min(1).max(128),
-      quantity: z.number().int().min(1).max(100),
-    }).strict(),
-  ).min(1).max(20),
+  ...cartSchema.shape,
+  shippingQuoteId: z.string().min(1).max(128),
+  shippingServiceId: z.enum(["standard", "express"]),
 }).strict();
 
-function checkoutErrorStatus(code: string): number {
-  switch (code) {
-    case "INVALID_IDEMPOTENCY_KEY":
-    case "INVALID_CART":
-    case "INVALID_ITEM":
-    case "INVALID_QUANTITY":
-      return 400;
-
-    case "IDEMPOTENCY_KEY_CONFLICT":
-      return 409;
-
-    case "PINCODE_NOT_SERVICEABLE":
-    case "PRODUCT_UNAVAILABLE":
-    case "INSUFFICIENT_STOCK":
-    case "RESERVATION_CONFLICT":
-    case "CHECKOUT_NOT_PENDING":
-    case "ORDER_NOT_PENDING":
-      return 409;
-
-    default:
-      return 400;
-  }
-}
-
-router.post("/", async (req, res, next) => {
+router.post(["/", "/review"], async (req, res, next) => {
   try {
     const parsed = checkoutSchema.safeParse(req.body);
 
@@ -60,6 +33,14 @@ router.post("/", async (req, res, next) => {
           message: issue.message,
         })),
       });
+      return;
+    }
+
+    const { shippingQuoteId, shippingServiceId } = parsed.data;
+    const selection = { shippingQuoteId, shippingServiceId, currency: "INR" };
+    if (req.path.replace(/\/$/, "").toLowerCase() === "/review") {
+      const review = await reviewCheckout(parsed.data);
+      res.json({ success: true, data: { ...selection, ...review, serverTime: new Date() } });
       return;
     }
 
@@ -84,7 +65,7 @@ router.post("/", async (req, res, next) => {
         orderId: result.order.id,
         orderNumber: result.order.orderNumber,
         status: result.order.status,
-        currency: "INR",
+        ...selection, serverTime: new Date(),
         subtotalPaise: result.order.subtotalPaise,
         shippingFeePaise: result.order.shippingFeePaise,
         taxPaise: result.order.taxPaise,
@@ -103,7 +84,7 @@ router.post("/", async (req, res, next) => {
     });
   } catch (error) {
     if (error instanceof CheckoutError) {
-      res.status(checkoutErrorStatus(error.code)).json({
+      res.status(error.code === "INVALID_IDEMPOTENCY_KEY" ? 400 : 409).json({
         success: false,
         code: error.code,
         message: error.message,

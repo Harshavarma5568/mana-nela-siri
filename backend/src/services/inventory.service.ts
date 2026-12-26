@@ -59,7 +59,7 @@ function validateItems(items: ReservationItem[]): ReservationItem[] {
     .sort((a, b) => a.productVariantId.localeCompare(b.productVariantId));
 }
 
-async function serializableTransaction<T>(
+export async function serializableTransaction<T>(
   operation: (tx: Prisma.TransactionClient) => Promise<T>,
 ): Promise<T> {
   for (let attempt = 1; attempt <= TRANSACTION_RETRIES; attempt++) {
@@ -94,6 +94,14 @@ export async function reserveOrderStock(
   orderId: string,
   requestedItems: ReservationItem[],
 ) {
+  return serializableTransaction(tx => reserveStockInTransaction(tx, orderId, requestedItems));
+}
+
+export async function reserveStockInTransaction(
+  tx: Prisma.TransactionClient,
+  orderId: string,
+  requestedItems: ReservationItem[],
+) {
   if (!orderId?.trim()) {
     throw new InventoryError("Order ID is required.", "INVALID_ORDER_ID");
   }
@@ -102,111 +110,110 @@ export async function reserveOrderStock(
   const now = new Date();
   const expiresAt = new Date(now.getTime() + RESERVATION_DURATION_MS);
 
-  return serializableTransaction(async (tx) => {
-    const order = await tx.order.findUnique({
-      where: { id: orderId },
-      select: { id: true, status: true },
-    });
+  const order = await tx.order.findUnique({
+    where: { id: orderId },
+    select: { id: true, status: true },
+  });
 
-    if (!order) {
-      throw new InventoryError("Order not found.", "ORDER_NOT_FOUND");
-    }
+  if (!order) {
+    throw new InventoryError("Order not found.", "ORDER_NOT_FOUND");
+  }
 
-    if (order.status !== OrderStatus.PENDING_PAYMENT) {
+  if (order.status !== OrderStatus.PENDING_PAYMENT) {
+    throw new InventoryError(
+      "Order is not awaiting payment.",
+      "ORDER_NOT_PENDING",
+    );
+  }
+
+  // Idempotency: an existing complete reservation is returned,
+  // but a partial, expired or mismatched reservation is rejected.
+  const existing = await tx.stockReservation.findMany({
+    where: { orderId },
+    orderBy: { productVariantId: "asc" },
+  });
+
+  if (existing.length > 0) {
+    const matches =
+      existing.length === items.length &&
+      existing.every((reservation, index) => {
+        const item = items[index];
+
+        return (
+          reservation.productVariantId === item.productVariantId &&
+          reservation.quantity === item.quantity &&
+          reservation.status === StockReservationStatus.ACTIVE &&
+          reservation.expiresAt.getTime() > now.getTime()
+        );
+      });
+
+    if (!matches) {
       throw new InventoryError(
-        "Order is not awaiting payment.",
-        "ORDER_NOT_PENDING",
+        "Order already has a different or inactive reservation.",
+        "RESERVATION_CONFLICT",
       );
-    }
-
-    // Idempotency: an existing complete reservation is returned,
-    // but a partial, expired or mismatched reservation is rejected.
-    const existing = await tx.stockReservation.findMany({
-      where: { orderId },
-      orderBy: { productVariantId: "asc" },
-    });
-
-    if (existing.length > 0) {
-      const matches =
-        existing.length === items.length &&
-        existing.every((reservation, index) => {
-          const item = items[index];
-
-          return (
-            reservation.productVariantId === item.productVariantId &&
-            reservation.quantity === item.quantity &&
-            reservation.status === StockReservationStatus.ACTIVE &&
-            reservation.expiresAt.getTime() > now.getTime()
-          );
-        });
-
-      if (!matches) {
-        throw new InventoryError(
-          "Order already has a different or inactive reservation.",
-          "RESERVATION_CONFLICT",
-        );
-      }
-
-      return {
-        orderId,
-        expiresAt: existing[0].expiresAt,
-        reservations: existing,
-        alreadyReserved: true,
-      };
-    }
-
-    const reservations = [];
-
-    for (const item of items) {
-      // Conditional decrement prevents concurrent overselling.
-      const stockUpdate = await tx.productVariant.updateMany({
-        where: {
-          id: item.productVariantId,
-          isActive: true,
-          stockQuantity: { gte: item.quantity },
-        },
-        data: {
-          stockQuantity: { decrement: item.quantity },
-        },
-      });
-
-      if (stockUpdate.count !== 1) {
-        throw new InventoryError(
-          `Insufficient stock or inactive product variant: ${item.productVariantId}`,
-          "INSUFFICIENT_STOCK",
-        );
-      }
-
-      const reservation = await tx.stockReservation.create({
-        data: {
-          orderId,
-          productVariantId: item.productVariantId,
-          quantity: item.quantity,
-          status: StockReservationStatus.ACTIVE,
-          expiresAt,
-        },
-      });
-
-      await tx.stockMovement.create({
-        data: {
-          productVariantId: item.productVariantId,
-          movementType: StockMovementType.RESERVATION,
-          quantityChange: -item.quantity,
-          reason: "Stock reserved for pending checkout.",
-          referenceId: reservation.id,
-        },
-      });
-
-      reservations.push(reservation);
     }
 
     return {
       orderId,
-      expiresAt,
-      reservations,
-      alreadyReserved: false,
+      expiresAt: existing[0].expiresAt,
+      reservations: existing,
+      alreadyReserved: true,
     };
-  });
+  }
+
+  const reservations = [];
+
+  for (const item of items) {
+    // Conditional decrement prevents concurrent overselling.
+    const stockUpdate = await tx.productVariant.updateMany({
+      where: {
+        id: item.productVariantId,
+        isActive: true,
+        stockQuantity: { gte: item.quantity },
+      },
+      data: {
+        stockQuantity: { decrement: item.quantity },
+      },
+    });
+
+    if (stockUpdate.count !== 1) {
+      throw new InventoryError(
+        `Insufficient stock or inactive product variant: ${item.productVariantId}`,
+        "INSUFFICIENT_STOCK",
+      );
+    }
+
+    const reservation = await tx.stockReservation.create({
+      data: {
+        orderId,
+        productVariantId: item.productVariantId,
+        quantity: item.quantity,
+        status: StockReservationStatus.ACTIVE,
+        expiresAt,
+      },
+    });
+
+    await tx.stockMovement.create({
+      data: {
+        productVariantId: item.productVariantId,
+        movementType: StockMovementType.RESERVATION,
+        quantityChange: -item.quantity,
+        reason: "Stock reserved for pending checkout.",
+        referenceId: reservation.id,
+      },
+    });
+
+    reservations.push(reservation);
+  }
+
+  return {
+    orderId,
+    expiresAt,
+    reservations,
+    alreadyReserved: false,
+  };
+
 }
 
 /**
