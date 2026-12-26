@@ -182,3 +182,31 @@ it('discards mutation authority at local expiry', async () => {
   ).rejects.toThrow(AccessDenied)
   expect(send).toHaveBeenCalledOnce()
 })
+
+it.each([
+  () => Response.json(active, { status: 401 }),
+  () => Response.json({ ...active, csrfToken: 'b'.repeat(43) }),
+  () => Response.json({ ...active, expiresAt: 1 }),
+])(
+  'locks on return after session revocation, replacement or expiry',
+  async response => {
+    const { api, send, expire } = setup()
+    send
+      .mockResolvedValueOnce(Response.json(active))
+      .mockResolvedValueOnce(response())
+    await api.authenticate(signal)
+    await expect(api.revalidate(signal)).rejects.toThrow()
+    expect(expire).toHaveBeenCalledTimes(1)
+    await expect(api.end()).rejects.toThrow(AccessDenied)
+    expect(send).toHaveBeenCalledTimes(2)
+  },
+)
+it('keeps the same session active after returning to a tab', async () => {
+  const { api, send, expire } = setup()
+  send
+    .mockResolvedValueOnce(Response.json(active))
+    .mockResolvedValueOnce(Response.json(active))
+  await api.authenticate(signal)
+  await api.revalidate(signal)
+  expect(expire).not.toHaveBeenCalled()
+})

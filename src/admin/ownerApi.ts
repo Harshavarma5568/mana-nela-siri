@@ -88,6 +88,23 @@ export function ownerApi(origin: string, expired: () => void) {
     forget() {
       csrf = ''
     },
+    // Another tab can revoke or replace the cookie while this workspace is hidden.
+    async revalidate(signal: AbortSignal) {
+      const expected = csrf
+      if (!expected) throw new AccessDenied()
+      try {
+        const result = await send('session', undefined, signal)
+        const session = decodeSession(result)
+        if (session.state !== 'active' || result.csrfToken !== expected)
+          throw new AccessDenied()
+      } catch (error) {
+        if (!signal.aborted && csrf === expected) {
+          csrf = ''
+          expired()
+        }
+        throw error
+      }
+    },
     async authenticate(
       signal: AbortSignal,
       credentials?: { email: string; password: string },

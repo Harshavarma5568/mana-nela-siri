@@ -183,24 +183,31 @@ export default function LiveOwner({ origin }: { origin: string }) {
     }
   }, [api])
   useEffect(() => {
-    if (!until) return
+    if (!until || busy || logoutPending) return
+    let pending: AbortController | undefined
     function expire() {
       api.forget()
       setUntil(0)
       setNotice('Session ended. Sign in again.')
     }
     function check() {
-      if (Date.now() >= until) expire()
+      pending?.abort()
+      if (Date.now() >= until) return expire()
+      if (document.visibilityState !== 'visible') return
+      pending = new AbortController()
+      // The API locks the workspace on failed verification.
+      void api.revalidate(pending.signal).catch(() => {})
     }
     const timer = setTimeout(expire, Math.max(0, until - Date.now()))
     document.addEventListener('visibilitychange', check)
     window.addEventListener('pageshow', check)
     return () => {
+      pending?.abort()
       clearTimeout(timer)
       document.removeEventListener('visibilitychange', check)
       window.removeEventListener('pageshow', check)
     }
-  }, [until, api])
+  }, [until, api, busy, logoutPending])
   function select(label: Section, id = '') {
     setProduct(id)
     setSection(label)
