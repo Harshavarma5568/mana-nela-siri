@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from 'react'
 import { formatINR } from './currency'
 import { validPin } from './delivery'
 import {
+  apiQuote,
   requestQuote,
   quoteLifetime,
   services,
@@ -13,7 +14,10 @@ import {
 const preview =
   import.meta.env.DEV && import.meta.env.VITE_SHIPPING_MODE === 'mock'
 
-const GuestCheckout = preview ? lazy(() => import('./GuestCheckout')) : null
+const live = import.meta.env.VITE_COMMERCE_MODE === 'api'
+
+const GuestCheckout =
+  preview || live ? lazy(() => import('./GuestCheckout')) : null
 type BagContext = { origin: string; prices: number[] }
 export function Shipping({
   origin,
@@ -45,7 +49,7 @@ export function Shipping({
       )}
       {blocked || subtotal === null ? (
         <p role="status">Resolve bag issues before checking delivery.</p>
-      ) : !preview ? (
+      ) : !preview && !live ? (
         <p role="status">
           Delivery checks are unavailable. Shipping has not been quoted.
         </p>
@@ -58,9 +62,9 @@ export function Shipping({
           subtotal={subtotal}
         />
       ) : (
-        <p>Enter a PIN to preview simulated delivery options.</p>
+        <p>Enter a PIN to check delivery options.</p>
       )}
-      {(!preview || blocked || !valid || subtotal === null) && (
+      {((!preview && !live) || blocked || !valid || subtotal === null) && (
         <button disabled className="primary-button">
           Checkout unavailable
         </button>
@@ -117,8 +121,10 @@ function QuotePanel({
     }, 15000)
     async function load() {
       try {
-        const { mockQuote } = await import('./shippingMock')
-        const quote = await requestQuote(mockQuote, snapshot, signal)
+        const source = live
+          ? apiQuote(origin)
+          : (await import('./shippingMock')).mockQuote
+        const quote = await requestQuote(source, snapshot, signal)
         if (signal.aborted) return
         deadline = quoteLifetime(quote)
         setExpires(start + deadline)
@@ -137,7 +143,7 @@ function QuotePanel({
       clearTimeout(timer)
       clearTimeout(timeout)
     }
-  }, [attempt, snapshot])
+  }, [attempt, snapshot, origin])
   const options = typeof state === 'string' ? [] : state.options
   const selected = options.find(o => o.available && o.quoteId === selection)
   const total = selected?.available
@@ -145,10 +151,14 @@ function QuotePanel({
     : null
   return (
     <>
-      <strong>Simulation only. No live rates or delivery confirmation.</strong>
+      {!live && (
+        <strong>
+          Simulation only. No live rates or delivery confirmation.
+        </strong>
+      )}
       <div role="status">
         {state === 'loading'
-          ? 'Checking simulated services...'
+          ? 'Checking delivery services...'
           : state === 'expired'
             ? 'Quote expired. Check again.'
             : state === 'error'
@@ -177,7 +187,7 @@ function QuotePanel({
       ))}
       {total !== null && (
         <strong>
-          Simulated total:{' '}
+          {live ? 'Estimated total:' : 'Simulated total:'}{' '}
           {Number.isSafeInteger(total) ? formatINR(total) : 'Unavailable'}
         </strong>
       )}
@@ -192,18 +202,25 @@ function QuotePanel({
         }}
       >
         {state === 'idle'
-          ? 'Check simulated delivery'
+          ? 'Check delivery'
           : state === 'loading'
             ? 'Checking...'
-            : 'Retry'}
+            : typeof state === 'object'
+              ? 'Refresh shipping quote'
+              : 'Retry'}
       </button>
       <button
         type="button"
         className="primary-button"
         disabled={!selected?.available || !Number.isSafeInteger(total)}
-        onClick={() => selected?.available && setGuest(selected)}
+        onClick={() => {
+          if (Date.now() >= expires) {
+            setSelection('')
+            setState('expired')
+          } else if (selected?.available) setGuest(selected)
+        }}
       >
-        Preview guest checkout
+        {live ? 'Continue to checkout' : 'Preview guest checkout'}
       </button>
       {guest && GuestCheckout && (
         <Suspense fallback={<p role="status">Opening preview...</p>}>

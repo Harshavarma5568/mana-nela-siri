@@ -49,7 +49,7 @@ function identifier(v: unknown) {
     return invalid()
   return v
 }
-function envelope(value: unknown, order: Reservation) {
+export function envelope(value: unknown, order: Reservation) {
   if (!record(value) || value.success !== true || !record(value.data))
     return invalid()
   const data = value.data

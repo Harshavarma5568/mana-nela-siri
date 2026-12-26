@@ -332,7 +332,11 @@ test("capabilities require explicit activation and exclude standalone channels",
 
 test("no gateway create on expired or incomplete reservations", async () => {
   hold().expiresAt = new Date(Date.now()-1);
-  await call("initiate",start,409);
+  assert.equal(state.order.status,"PENDING_PAYMENT");
+  assert.equal(hold().status,"ACTIVE");
+  assert.equal((await call("initiate",start,409)).code,"ORDER_NOT_PAYABLE");
+  assert.equal(payment(),undefined);
+  assert.equal(state.creates,0);
   hold().expiresAt = new Date(Date.now()+300000);
   hold().quantity++;
   await call("initiate",start,409);

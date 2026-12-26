@@ -1,5 +1,5 @@
 import { it, expect, vi } from 'vitest'
-import { requestQuote, quoteLifetime } from './shipping'
+import { apiQuote, requestQuote, quoteLifetime } from './shipping'
 import { validPin } from './delivery'
 
 const request = {
@@ -104,4 +104,39 @@ it('rejects cancelled requests and failed envelopes', async () => {
   await expect(
     requestQuote(source, request, new AbortController().signal),
   ).rejects.toThrow()
+})
+
+it('posts a private quote request and rejects HTTP, malformed and aborted results', async () => {
+  const url = 'https://fixture.invalid'
+  const api = apiQuote(url)
+  const controller = new AbortController()
+  const signal = controller.signal
+  const fetcher = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json({ success: true, data }))
+    .mockResolvedValueOnce(
+      Response.json({ success: true, data }, { status: 500 }),
+    )
+    .mockResolvedValueOnce(Response.json({ success: true }))
+  vi.stubGlobal('fetch', fetcher)
+  try {
+    await requestQuote(api, request, signal)
+    expect(fetcher).toHaveBeenCalledWith(new URL('/api/shipping/quote', url), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(request),
+      credentials: 'omit',
+      cache: 'no-store',
+      redirect: 'error',
+      signal,
+    })
+    for (let i = 0; i < 2; i++)
+      await expect(requestQuote(api, request, signal)).rejects.toThrow()
+    controller.abort()
+    await expect(requestQuote(api, request, signal)).rejects.toThrow()
+    expect(fetcher).toHaveBeenCalledTimes(3)
+    expect(() => apiQuote('https://guest@fixture.invalid')).toThrow()
+  } finally {
+    vi.unstubAllGlobals()
+  }
 })

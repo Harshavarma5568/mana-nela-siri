@@ -93,7 +93,7 @@ function decodeOption(value: unknown): Option {
   }
 }
 
-// Provisional fixture contract only. No production transport is configured.
+// Validate responses from both API and preview transports.
 export async function requestQuote(
   source: QuoteSource,
   request: QuoteRequest,
@@ -130,4 +130,36 @@ export function quoteLifetime(quote: Quote) {
       o.available ? o.expiresAt - quote.serverTime : Infinity,
     ),
   )
+}
+
+export function apiQuote(origin: string): QuoteSource {
+  const base = new URL(origin)
+  if (
+    !['http:', 'https:'].includes(base.protocol) ||
+    base.username ||
+    base.password ||
+    base.pathname !== '/' ||
+    base.search ||
+    base.hash
+  ) {
+    throw new Error('Invalid shipping API origin')
+  }
+
+  return async (request, signal) => {
+    const response = await fetch(new URL('/api/shipping/quote', base), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(request),
+      signal,
+      credentials: 'omit',
+      cache: 'no-store',
+      redirect: 'error',
+    })
+
+    if (!response.ok) {
+      throw new Error('Shipping request failed')
+    }
+
+    return response.json()
+  }
 }

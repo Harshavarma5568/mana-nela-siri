@@ -46,7 +46,8 @@ export type CheckoutContext = {
   deadline: number
 }
 type Action =
-  { kind: 'review' } | { kind: 'reserve'; key: string; review: Review }
+  | { kind: 'review' }
+  | { kind: 'reserve'; key: string; review: Review; recovery?: boolean }
 export type CheckoutSource = (
   body: CheckoutRequest,
   action: Action,
@@ -156,13 +157,30 @@ export async function checkout(
       (!action.key.trim() || action.key.length > 128))
   )
     return invalid()
-  if (Date.now() >= context.deadline)
+  if (
+    Date.now() >= context.deadline &&
+    !(action.kind === 'reserve' && action.recovery)
+  )
     throw new Conflict('Shipping quote expired. Check delivery again.')
   signal.throwIfAborted()
   const { status, body } = await source(request, action, signal)
   signal.throwIfAborted()
   if (status === 409) {
     const code = object(body) ? body.code : null
+    if (
+      action.kind === 'reserve' &&
+      (!object(body) ||
+        body.success !== false ||
+        typeof code !== 'string' ||
+        ![
+          'QUOTE',
+          'PRICE',
+          'STOCK',
+          'CHECKOUT_NOT_PENDING',
+          'IDEMPOTENCY_KEY_CONFLICT',
+        ].includes(code))
+    )
+      return invalid()
     throw new Conflict(
       code === 'STOCK'
         ? 'Stock changed. Refresh your bag.'
@@ -180,6 +198,8 @@ export async function checkout(
   const serverTime = timestamp(data.serverTime)
   if (action.kind === 'review') {
     if (status !== 200) return invalid()
+    if (Date.now() >= context.deadline)
+      throw new Conflict('Shipping quote expired. Check delivery again.')
     return { review, reservation: null }
   }
   if ((status !== 200 && status !== 201) || data.status !== 'PENDING_PAYMENT')
@@ -189,6 +209,24 @@ export async function checkout(
   const expiresAt = timestamp(data.reservationExpiresAt)
   const remaining = expiresAt - serverTime
   if (remaining > holdMs) return invalid()
+
+  let paymentToken: string | undefined
+  let paymentTokenExpiresAt: number | undefined
+
+  if (
+    data.paymentToken !== undefined ||
+    data.paymentTokenExpiresAt !== undefined
+  ) {
+    paymentToken = text(data.paymentToken)
+    paymentTokenExpiresAt = timestamp(data.paymentTokenExpiresAt)
+
+    if (
+      !/^\d{13}\.[\w-]{43}$/.test(paymentToken) ||
+      Number(paymentToken.split('.')[0]) !== paymentTokenExpiresAt ||
+      paymentTokenExpiresAt <= serverTime
+    )
+      return invalid()
+  }
   return {
     review,
     reservation: {
@@ -199,6 +237,54 @@ export async function checkout(
       serverTime,
       expiresAt,
       remaining,
+      ...(paymentToken !== undefined && paymentTokenExpiresAt !== undefined
+        ? { paymentToken, paymentTokenExpiresAt }
+        : {}),
     },
+  }
+}
+
+export function apiCheckout(origin: string): CheckoutSource {
+  const base = new URL(origin)
+  if (
+    !['http:', 'https:'].includes(base.protocol) ||
+    base.username ||
+    base.password ||
+    base.pathname !== '/' ||
+    base.search ||
+    base.hash
+  ) {
+    throw new Error('Invalid checkout API origin')
+  }
+
+  return async (body, action, signal) => {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+    }
+
+    if (action.kind === 'reserve') {
+      headers['Idempotency-Key'] = action.key
+    }
+
+    const response = await fetch(
+      new URL(
+        action.kind === 'review' ? '/api/checkout/review' : '/api/checkout',
+        base,
+      ),
+      {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(body),
+        signal,
+        credentials: 'omit',
+        cache: 'no-store',
+        redirect: 'error',
+      },
+    )
+
+    return {
+      status: response.status,
+      body: await response.json(),
+    }
   }
 }

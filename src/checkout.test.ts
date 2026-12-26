@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import {
+  apiCheckout,
   checkout,
   Conflict,
   guestErrors,
@@ -177,6 +178,96 @@ it('rechecks inventory and replays the same mock reservation without a second cr
       context.origin + '/api/products',
       expect.objectContaining({ credentials: 'omit' }),
     )
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+it('posts review without a key and recovers the same reservation after quote expiry', async () => {
+  const api = apiCheckout(context.origin)
+  const paymentTokenExpiresAt = '2026-12-26T00:05:00Z'
+  const paymentToken = Date.parse(paymentTokenExpiresAt) + '.' + 'a'.repeat(43)
+  const reserved = {
+    ...data,
+    orderId: 'id',
+    orderNumber: 'TEST',
+    status: 'PENDING_PAYMENT',
+    reservationExpiresAt: '2026-12-25T00:05:00Z',
+    paymentToken,
+    paymentTokenExpiresAt,
+  }
+  const fetcher = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json({ success: true, data }))
+    .mockRejectedValueOnce(new Error('timeout'))
+    .mockResolvedValueOnce(Response.json({ success: true, data: reserved }))
+  vi.stubGlobal('fetch', fetcher)
+  try {
+    const result = await checkout(
+      api,
+      request,
+      context,
+      { kind: 'review' },
+      signal,
+    )
+    const action = {
+      kind: 'reserve' as const,
+      key: 'same-key',
+      review: result.review,
+    }
+    await expect(
+      checkout(api, request, context, action, signal),
+    ).rejects.toThrow()
+    const retry = await checkout(
+      api,
+      request,
+      { ...context, deadline: 0 },
+      { ...action, recovery: true },
+      signal,
+    )
+    expect(retry.reservation?.paymentToken).toBe(paymentToken)
+    const options = {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(request),
+      credentials: 'omit',
+      cache: 'no-store',
+      redirect: 'error',
+      signal,
+    }
+    expect(fetcher.mock.calls[0]).toEqual([
+      new URL('/api/checkout/review', context.origin),
+      options,
+    ])
+    for (const args of fetcher.mock.calls.slice(1))
+      expect(args).toEqual([
+        new URL('/api/checkout', context.origin),
+        {
+          ...options,
+          headers: { ...options.headers, 'Idempotency-Key': action.key },
+        },
+      ])
+    for (const response of [
+      Response.json({ success: true, data: reserved }, { status: 500 }),
+      new Response('bad'),
+      ...[
+        { paymentToken: 'bad' },
+        { paymentTokenExpiresAt: data.serverTime },
+        { paymentToken: undefined },
+      ].map(patch =>
+        Response.json({ success: true, data: { ...reserved, ...patch } }),
+      ),
+    ]) {
+      fetcher.mockResolvedValueOnce(response)
+      await expect(
+        checkout(api, request, context, action, signal),
+      ).rejects.toThrow()
+    }
+    await expect(
+      checkout(api, request, context, action, AbortSignal.abort()),
+    ).rejects.toThrow()
+    expect(fetcher).toHaveBeenCalledTimes(8)
+    expect(() => apiCheckout('https://guest@fixture.invalid')).toThrow()
   } finally {
     vi.unstubAllGlobals()
   }

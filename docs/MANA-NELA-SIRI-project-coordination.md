@@ -237,3 +237,11 @@ Each ChatGPT conversation is separate and does not automatically share live cont
 Development preview only. Reports group verified captures by India date and Monday week. Gross merchandise excludes separate tax and shipping. Average order value uses gross merchandise per paid order. Fulfilment shows current stages for those orders. Inventory shows current non-archived stock. CSV amounts use integer paise and omit customer details.
 
 The ledger has no refund feed. Net collections require complete verified processed refunds linked to captures. Net merchandise also requires allocation. No tax estimates are made. Settings live in one preview session only. No production writes, payments or messages are enabled. Razorpay webhook delivery and WhatsApp business verification remain pending.
+
+### Phase 4.11.3 / 4.11.5 guest payments
+
+For local Razorpay test mode, use the existing inventory worker and isolated PostgreSQL database at `127.0.0.1:5435/mns_integration`. Serve `http://127.0.0.1:5175/mana-nela-siri/` with `VITE_COMMERCE_MODE=api` and `VITE_API_BASE_URL=http://127.0.0.1:4005`. Set backend `PORT=4005`, `CORS_ORIGIN=http://127.0.0.1:5175` and `RAZORPAY_CHECKOUT_METHODS=upi,card,netbanking`. Supply backend-only `RAZORPAY_KEY_ID` (test prefix), matching `RAZORPAY_KEY_SECRET` and a stable random 64-hex-character `GUEST_PAYMENT_SECRET`. Enable only methods supported by the test account.
+
+Recover uncertain reservations in the same dialog. After gateway launch, check status on the original order. Closing or refreshing loses guest access. Only backend-confirmed allocated captures count as paid. Live orders never use the development simulation.
+
+Provider verification remains pending. Check method visibility, mobile UPI intent without QR, dismissal, failed payments, delayed capture and expiry. Confirm allocation and stock consumption once per order. Webhook delivery requires separate verification.
