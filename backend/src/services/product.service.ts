@@ -1,4 +1,5 @@
-﻿import { prisma } from "../config/prisma.js";
+import type { Prisma } from "@prisma/client";
+import { prisma } from "../config/prisma.js";
 
 const productListSelect = {
   id: true,
@@ -7,7 +8,7 @@ const productListSelect = {
   description: true,
   sortOrder: true,
   images: {
-    orderBy: { sortOrder: "asc" as const },
+    orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
     select: {
       id: true,
       imageUrl: true,
@@ -17,7 +18,7 @@ const productListSelect = {
   },
   variants: {
     where: { isActive: true },
-    orderBy: { createdAt: "asc" as const },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     select: {
       id: true,
       sku: true,
@@ -27,7 +28,7 @@ const productListSelect = {
       stockQuantity: true,
     },
   },
-} as const;
+} satisfies Prisma.ProductSelect;
 
 export async function listActiveProducts() {
   return prisma.product.findMany({
@@ -35,6 +36,7 @@ export async function listActiveProducts() {
     orderBy: [
       { sortOrder: "asc" },
       { name: "asc" },
+      { id: "asc" },
     ],
     select: productListSelect,
   });
