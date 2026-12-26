@@ -8,7 +8,7 @@ import {
 } from "@prisma/client";
 
 import { prisma } from "../config/prisma.js";
-import { InventoryError } from "./inventory.service.js";
+import { InventoryError, inventoryTime, isTransactionConflict } from "./inventory.service.js";
 import {
   consumeOrderReservationsInTransaction,
 } from "./inventory-payment.transaction.js";
@@ -44,13 +44,6 @@ type AllocationOutcome =
       captureId: string;
       reason: string;
     };
-
-function isPrismaCode(error: unknown, code: string): boolean {
-  return (
-    error instanceof Prisma.PrismaClientKnownRequestError &&
-    error.code === code
-  );
-}
 
 function isReservationConflict(error: unknown): boolean {
   return (
@@ -550,7 +543,7 @@ export async function allocateCapturedPaymentToOrder(
             };
           }
 
-          const now = new Date();
+          const now = await inventoryTime(tx);
 
           const reservations = await tx.stockReservation.findMany({
             where: { orderId },
@@ -605,8 +598,7 @@ export async function allocateCapturedPaymentToOrder(
             };
           }
 
-          await consumeOrderReservationsInTransaction(tx, orderId);
-
+          // A consumption conflict rolls back the allocation before manual review.
           const allocation = await tx.orderPaymentAllocation.create({
             data: {
               orderId,
@@ -616,6 +608,8 @@ export async function allocateCapturedPaymentToOrder(
                 "Verified Razorpay capture allocated with active stock reservations.",
             },
           });
+
+          await consumeOrderReservationsInTransaction(tx, orderId);
 
           await tx.paymentCapture.update({
             where: { id: captureId },
@@ -649,7 +643,7 @@ export async function allocateCapturedPaymentToOrder(
         },
       );
     } catch (error) {
-      if (isPrismaCode(error, "P2034")) {
+      if (isTransactionConflict(error)) {
         if (attempt < TRANSACTION_RETRIES) {
           continue;
         }
@@ -667,7 +661,7 @@ export async function allocateCapturedPaymentToOrder(
             `Reservation allocation failed: ${error instanceof InventoryError ? error.code : "UNKNOWN"}.`,
           );
         } catch (reviewError) {
-          if (isPrismaCode(reviewError, "P2034") && attempt < TRANSACTION_RETRIES) {
+          if (isTransactionConflict(reviewError) && attempt < TRANSACTION_RETRIES) {
             continue;
           }
 

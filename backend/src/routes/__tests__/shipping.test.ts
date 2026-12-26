@@ -41,6 +41,7 @@ test("guest quote, review and atomic reservation with isolated Prisma", async t 
   let state = { order: null as any, holds: [] as any[], movements: 0 };
   let conflict = false;
   const db = {
+    $queryRaw: async () => [{ now: new Date() }],
     async $transaction(fn: (client: unknown) => Promise<unknown>) {
       const before = structuredClone(state);
       try { return await fn(db); }

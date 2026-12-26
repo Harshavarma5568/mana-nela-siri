@@ -59,6 +59,13 @@ function validateItems(items: ReservationItem[]): ReservationItem[] {
     .sort((a, b) => a.productVariantId.localeCompare(b.productVariantId));
 }
 
+export function isTransactionConflict(error: unknown): boolean {
+  if (!(error instanceof Prisma.PrismaClientKnownRequestError)) return false;
+  // Raw order locks can surface the PostgreSQL serialization/deadlock SQLSTATE.
+  return error.code === "P2034" || (error.code === "P2010" &&
+    (error.meta?.code === "40001" || error.meta?.code === "40P01"));
+}
+
 export async function serializableTransaction<T>(
   operation: (tx: Prisma.TransactionClient) => Promise<T>,
 ): Promise<T> {
@@ -70,11 +77,7 @@ export async function serializableTransaction<T>(
         timeout: 15000,
       });
     } catch (error) {
-      const isSerializationConflict =
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === "P2034";
-
-      if (!isSerializationConflict || attempt === TRANSACTION_RETRIES) {
+      if (!isTransactionConflict(error) || attempt === TRANSACTION_RETRIES) {
         throw error;
       }
     }
@@ -94,7 +97,11 @@ export async function reserveOrderStock(
   orderId: string,
   requestedItems: ReservationItem[],
 ) {
-  return serializableTransaction(tx => reserveStockInTransaction(tx, orderId, requestedItems));
+  return serializableTransaction(async tx => {
+    // Checkout already owns its newly inserted order.
+    await tx.$queryRaw`SELECT "id" FROM "Order" WHERE "id" = ${orderId} FOR UPDATE`;
+    return reserveStockInTransaction(tx, orderId, requestedItems);
+  });
 }
 
 export async function reserveStockInTransaction(
@@ -107,7 +114,7 @@ export async function reserveStockInTransaction(
   }
 
   const items = validateItems(requestedItems);
-  const now = new Date();
+  const now = await inventoryTime(tx);
   const expiresAt = new Date(now.getTime() + RESERVATION_DURATION_MS);
 
   const order = await tx.order.findUnique({
@@ -216,88 +223,25 @@ export async function reserveStockInTransaction(
 
 }
 
-/**
- * Consumes active reservations after payment has been verified.
- * Stock is NOT decremented again: it was already deducted at reservation.
- */
+// Only the allocator can initiate consumption. Legacy callers can acknowledge a replay.
 export async function consumeOrderReservations(orderId: string) {
-  return serializableTransaction(async (tx) => {
+  return serializableTransaction(async tx => {
     const order = await tx.order.findUnique({
       where: { id: orderId },
-      select: { status: true },
+      select: { paymentAllocation: { select: { id: true } }, stockReservations: { select: { status: true } } },
     });
-
-    if (!order) {
-      throw new InventoryError("Order not found.", "ORDER_NOT_FOUND");
+    if (!order?.paymentAllocation || !order.stockReservations.length ||
+        order.stockReservations.some(r => r.status !== StockReservationStatus.CONSUMED)) {
+      throw new InventoryError("Verified allocation required.", "RESERVATION_NOT_AVAILABLE");
     }
-
-    const reservations = await tx.stockReservation.findMany({
-      where: { orderId },
-      orderBy: { productVariantId: "asc" },
-    });
-
-    if (
-      order.status === OrderStatus.CONFIRMED &&
-      reservations.length > 0 &&
-      reservations.every(
-        (item) => item.status === StockReservationStatus.CONSUMED,
-      )
-    ) {
-      return { orderId, alreadyConsumed: true };
-    }
-
-    if (
-      order.status !== OrderStatus.PENDING_PAYMENT ||
-      reservations.length === 0
-    ) {
-      throw new InventoryError(
-        "Order has no consumable pending reservations.",
-        "RESERVATION_NOT_AVAILABLE",
-      );
-    }
-
-    const now = new Date();
-
-    for (const reservation of reservations) {
-      const updated = await tx.stockReservation.updateMany({
-        where: {
-          id: reservation.id,
-          status: StockReservationStatus.ACTIVE,
-          expiresAt: { gt: now },
-        },
-        data: {
-          status: StockReservationStatus.CONSUMED,
-          consumedAt: now,
-        },
-      });
-
-      if (updated.count !== 1) {
-        throw new InventoryError(
-          "Reservation expired or was already released.",
-          "RESERVATION_EXPIRED",
-        );
-      }
-    }
-
-    const orderUpdate = await tx.order.updateMany({
-      where: {
-        id: orderId,
-        status: OrderStatus.PENDING_PAYMENT,
-      },
-      data: {
-        status: OrderStatus.CONFIRMED,
-      },
-    });
-
-    if (orderUpdate.count !== 1) {
-      throw new InventoryError(
-        "Order status changed during payment processing.",
-        "ORDER_STATUS_CONFLICT",
-      );
-    }
-
-    return { orderId, alreadyConsumed: false };
+    return { orderId, alreadyConsumed: true };
   });
+}
+
+// Transaction start time can predate a lock wait.
+export async function inventoryTime(tx: Prisma.TransactionClient) {
+  const [row] = await tx.$queryRaw<{ now: Date }[]>`SELECT clock_timestamp()::timestamptz(3) AS "now"`;
+  return row.now;
 }
 
 /**
@@ -313,20 +257,33 @@ export async function releaseExpiredReservations(limit = 100) {
   }
 
   return serializableTransaction(async (tx) => {
-    const now = new Date();
+    const now = await inventoryTime(tx);
 
-    const expired = await tx.stockReservation.findMany({
-      where: {
-        status: StockReservationStatus.ACTIVE,
-        expiresAt: { lte: now },
-      },
-      orderBy: { expiresAt: "asc" },
-      take: limit,
-    });
+    // Claim parent orders first, like capture, allocation and refund. Locks
+    // disappear on rollback, so a restarted worker needs no lease recovery.
+    const expired = await tx.$queryRaw<Array<{
+      id: string; orderId: string; productVariantId: string; quantity: number;
+    }>>`
+      SELECT r."id", r."orderId", r."productVariantId", r."quantity"
+      FROM "StockReservation" r JOIN "Order" o ON o."id" = r."orderId"
+      WHERE r."status" = 'ACTIVE' AND r."expiresAt" <= ${now}
+        AND o."status" IN ('PENDING_PAYMENT', 'PAYMENT_REVIEW', 'CANCELLED', 'PAYMENT_FAILED', 'REFUNDED')
+        AND NOT EXISTS (
+          SELECT 1 FROM "OrderPaymentAllocation" a WHERE a."orderId" = o."id"
+        )
+      ORDER BY r."expiresAt", r."orderId", r."id"
+      LIMIT ${limit}
+      FOR UPDATE OF o SKIP LOCKED
+    `;
 
+    const affected = new Set<string>();
     let releasedCount = 0;
 
+    expired.sort((a, b) => a.productVariantId.localeCompare(b.productVariantId));
     for (const reservation of expired) {
+      if (reservation.quantity <= 0) {
+        throw new InventoryError("Invalid reservation quantity.", "INVALID_ITEM");
+      }
       // Only the worker that changes ACTIVE -> EXPIRED restores stock.
       const updated = await tx.stockReservation.updateMany({
         where: {
@@ -361,9 +318,21 @@ export async function releaseExpiredReservations(limit = 100) {
         },
       });
 
+      affected.add(reservation.orderId);
       releasedCount++;
     }
 
+    // A recorded capture may be waiting for an interrupted allocation.
+    if (affected.size) {
+      await tx.order.updateMany({
+        where: {
+          id: { in: [...affected] },
+          status: OrderStatus.PENDING_PAYMENT,
+          payments: { some: { captures: { some: { reconciliationStatus: "PENDING_REVIEW" } } } },
+        },
+        data: { status: OrderStatus.PAYMENT_REVIEW },
+      });
+    }
     return { releasedCount };
   });
 }
