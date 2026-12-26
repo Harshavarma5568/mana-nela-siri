@@ -3,8 +3,9 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DATABASE_URL_UNPOOLED")
 }
 
 enum OrderStatus {
@@ -91,6 +92,28 @@ enum StockMovementType {
   RESERVATION_RELEASE
 }
 
+enum ShippingService {
+  PARCEL_RETAIL
+  SPEED_POST_PARCEL_RETAIL
+}
+
+enum ShipmentStatus {
+  PENDING_PACKING
+  PACKED
+  BOOKED
+  IN_TRANSIT
+  OUT_FOR_DELIVERY
+  DELIVERED
+  EXCEPTION
+  RETURNED
+  CANCELLED
+}
+
+enum TrackingEventSource {
+  MANUAL
+  INDIA_POST
+}
+
 model Product {
   id          String   @id @default(cuid())
   name        String
@@ -131,6 +154,11 @@ model ProductVariant {
   compareAtPricePaise Int?
   stockQuantity      Int      @default(0)
   isActive           Boolean  @default(false)
+
+  unitShippingWeightGrams Int?
+  unitLengthMm            Int?
+  unitWidthMm             Int?
+  unitHeightMm            Int?
 
   product            Product  @relation(fields: [productId], references: [id], onDelete: Restrict)
   orderItems         OrderItem[]
@@ -189,11 +217,42 @@ model ShippingPincode {
   updatedAt        DateTime @updatedAt @db.Timestamptz(3)
 }
 
+model ShippingQuote {
+  id                       String         @id @default(cuid())
+  quoteGroupId             String
+  service                  ShippingService
+  destinationPincode       String
+  actualWeightGrams        Int
+  volumetricWeightGrams    Int
+  chargeableWeightGrams    Int
+  parcelLengthMm           Int?
+  parcelWidthMm            Int?
+  parcelHeightMm           Int?
+  packagingWeightGrams     Int?
+  shippingFeePaise         Int?
+  isAvailable              Boolean        @default(false)
+  unavailableReason        String?
+  tariffVersion            String
+  tariffSource             String
+  estimatedDeliveryMinDays Int?
+  estimatedDeliveryMaxDays Int?
+  expiresAt                DateTime       @db.Timestamptz(3)
+
+  order                    Order?
+
+  createdAt                DateTime       @default(now()) @db.Timestamptz(3)
+
+  @@index([quoteGroupId])
+  @@index([destinationPincode, expiresAt])
+}
+
 model Order {
   id                  String      @id @default(cuid())
   orderNumber         String      @unique
   checkoutIdempotencyKey String   @unique
   customerId          String?
+  shippingQuoteId     String?     @unique
+  shippingService     ShippingService?
   status              OrderStatus @default(PENDING_PAYMENT)
 
   customerName        String
@@ -211,6 +270,8 @@ model Order {
   totalPaise          Int
 
   customer            Customer?   @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  shippingQuote       ShippingQuote? @relation(fields: [shippingQuoteId], references: [id], onDelete: Restrict)
+  shipment            Shipment?
   items               OrderItem[]
   payments            Payment[]
   paymentAllocation  OrderPaymentAllocation?
@@ -223,6 +284,50 @@ model Order {
   @@index([customerId])
   @@index([status, createdAt])
   @@index([pincode])
+}
+
+model Shipment {
+  id                      String         @id @default(cuid())
+  orderId                 String         @unique
+  service                 ShippingService
+  status                  ShipmentStatus @default(PENDING_PACKING)
+
+  originPostOffice        String         @default("Autonagar Post Office")
+  originPincode           String         @default("500070")
+  destinationPincode      String
+
+  packedWeightGrams       Int?
+  lengthMm                Int?
+  widthMm                 Int?
+  heightMm                Int?
+
+  bookingChargePaise      Int?
+  consignmentNumber       String?        @unique
+  bookedAt                DateTime?      @db.Timestamptz(3)
+
+  order                   Order          @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  trackingEvents          TrackingEvent[]
+
+  createdAt               DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt               DateTime       @updatedAt @db.Timestamptz(3)
+
+  @@index([status, createdAt])
+}
+
+model TrackingEvent {
+  id              String              @id @default(cuid())
+  shipmentId      String
+  source          TrackingEventSource @default(MANUAL)
+  eventCode       String?
+  description     String
+  location        String?
+  occurredAt      DateTime            @db.Timestamptz(3)
+
+  shipment        Shipment            @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+
+  createdAt       DateTime            @default(now()) @db.Timestamptz(3)
+
+  @@index([shipmentId, occurredAt])
 }
 
 model OrderItem {
