@@ -164,8 +164,9 @@ export function Home({
           <img className="fields" src={fields} alt="" />
           <div className="bottles">
             {['groundnut-oil', 'sunflower-oil', 'sesame-oil'].map(slug => {
-              const image = items.find(p => p.slug === slug)?.images[0]
-                ?.imageUrl
+              const image = items.find(
+                p => p.slug === slug || p.slug === slug.replace(/-oil$/, ''),
+              )?.images[0]?.imageUrl
               return (
                 image && (
                   <img

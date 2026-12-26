@@ -110,3 +110,52 @@ it('discards unsafe image URLs and never replaces service failures with demo dat
   respond({}, 503)
   await expect(read()).rejects.toThrow()
 })
+
+it('resolves bundled optimized images against the storefront base', async () => {
+  const path = '/optimized/sunflower-oil.webp'
+  const product = {
+    ...item,
+    images: [{ ...item.images[0], imageUrl: path }],
+  }
+
+  respond({ success: true, data: [product] })
+  expect((await read()).products[0].images[0].imageUrl).toBe(
+    import.meta.env.BASE_URL + 'optimized/sunflower-oil.webp',
+  )
+
+  respond({ success: true, data: product })
+  expect((await read(item.slug)).products[0].images[0].imageUrl).toBe(
+    import.meta.env.BASE_URL + 'optimized/sunflower-oil.webp',
+  )
+})
+
+it('preserves backend and external HTTP image resolution', async () => {
+  const paths = [
+    '/photo',
+    'https://images.invalid/product.webp',
+    'javascript:void(0)',
+    'https://user:password@images.invalid/product.webp',
+  ]
+
+  respond({
+    success: true,
+    data: [
+      {
+        ...item,
+        images: paths.map((imageUrl, index) => ({
+          ...item.images[0],
+          id: `image-${index}`,
+          imageUrl,
+          sortOrder: index,
+        })),
+      },
+    ],
+  })
+
+  expect((await read()).products[0].images.map(i => i.imageUrl)).toEqual([
+    origin + '/photo',
+    'https://images.invalid/product.webp',
+    '',
+    '',
+  ])
+})

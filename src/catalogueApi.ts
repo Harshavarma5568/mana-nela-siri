@@ -73,6 +73,9 @@ function validProduct(p: unknown): p is Product {
 }
 
 function imageUrl(path: string, origin: string) {
+  // Bundled product assets belong to the storefront, not the API.
+  if (/^\/optimized\/[\w-]{1,160}\.webp$/.test(path))
+    return import.meta.env.BASE_URL + path.slice(1)
   if (path.trim()) {
     try {
       const url = new URL(path, origin)
