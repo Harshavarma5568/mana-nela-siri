@@ -10,7 +10,7 @@ const zones = ["local", "withinState", "zoneMetro", "otherStates"] as const;
 const limits = [500, 1000, 1500, 2000, 3000, 4000, 5000];
 
 // Recorded reference only. Activation requires explicit verification of this exact table.
-const rates = {
+export const rates = {
   standard: [
     [2700,3100,3400,3500], [3100,4400,5100,5700], [3600,5800,7000,8000],
     [4500,8000,10000,11500], [5700,10000,12500,14500], [6900,12000,15000,17500],

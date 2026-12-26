@@ -264,6 +264,22 @@ test("verification and webhook race share one capture, allocation and consumptio
   assert.equal((await call("status",lookup)).data.reconciliationStatus,"CLEAR");
 });
 
+test("paid notification intent stays unique and payment confirmation survives fulfilment", async () => {
+  await begin();
+  await verify();
+  const allocation = state.order.paymentAllocation;
+  assert.equal(allocation.paidNoticePending,true);
+  allocation.paidNoticePending = false;
+  state.order.status = "SHIPPED";
+  await processRazorpayWebhookEvent("event");
+  assert.equal(state.order.paymentAllocation,allocation);
+  assert.equal(allocation.paidNoticePending,false);
+  const result = (await call("status",lookup)).data;
+  assert.equal(result.paymentStatus,"CAPTURED");
+  assert.equal(result.orderStatus,"CONFIRMED");
+  assert.equal(state.order.status,"SHIPPED");
+});
+
 test("second capture requires review without second allocation", async () => {
   await begin();
   await verify();

@@ -270,7 +270,23 @@ model ShippingQuote {
   @@index([destinationPincode, expiresAt])
 }
 
+model FulfilmentEvent {
+  revision Int @id
+  orderId String
+  key String @unique
+  fingerprint String
+  actor String
+  stage String
+  date String
+  note String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  order Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  @@index([orderId, revision])
+}
+
 model Order {
+  fulfilmentEvents FulfilmentEvent[]
   id                  String      @id @default(cuid())
   orderNumber         String      @unique
   checkoutIdempotencyKey String   @unique
@@ -557,6 +573,8 @@ model StockReservation {
 }
 
 model OrderPaymentAllocation {
+  paidNoticePending Boolean @default(true)
+  @@index([paidNoticePending, allocatedAt])
   id                String                  @id @default(cuid())
   orderId           String                  @unique
   paymentCaptureId  String                  @unique

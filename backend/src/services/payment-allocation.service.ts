@@ -606,6 +606,9 @@ export async function allocateCapturedPaymentToOrder(
             data: {
               orderId,
               paymentCaptureId: captureId,
+              // One durable Phase 4.10 obligation per unique order allocation.
+              // A future sender must recheck reconciliation before claiming it.
+              paidNoticePending: true,
               source: PaymentAllocationSource.AUTOMATIC,
               allocationReason:
                 "Verified Razorpay capture allocated with active stock reservations.",

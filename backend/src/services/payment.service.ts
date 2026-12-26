@@ -57,7 +57,7 @@ export async function paymentStatus(orderId: string, gatewayOrderId: string) {
   if (!method || payment.gatewayOrderId !== gatewayOrderId)
     throw new PaymentError("PAYMENT_NOT_FOUND");
   const capture = payment.captures[0];
-  const confirmed = complete && order.status === "CONFIRMED" &&
+  const confirmed = complete && ["CONFIRMED","PROCESSING","PACKED","SHIPPED","DELIVERED"].includes(order.status) &&
     order.stockReservations.every(h => h.status === "CONSUMED") &&
     payment.status === "CAPTURED" && payment.reconciliationStatus === "RESOLVED" &&
     payment.captures.length === 1 && capture.id === order.paymentAllocation?.paymentCaptureId &&
@@ -69,7 +69,7 @@ export async function paymentStatus(orderId: string, gatewayOrderId: string) {
   return {
     orderId, orderNumber: order.orderNumber, amountPaise: order.totalPaise, currency: "INR",
     reference: payment.id, method, gatewayOrderId, expiresAt, reservationExpiresAt: expiresAt,
-    serverTime: now, orderStatus: expired ? "EXPIRED" : order.status,
+    serverTime: now, orderStatus: confirmed ? "CONFIRMED" : expired ? "EXPIRED" : order.status,
     paymentStatus: confirmed ? "CAPTURED" : expired ? "EXPIRED" : "PENDING",
     reconciliationStatus: confirmed || payable || expired ? "CLEAR" : "REQUIRED",
     ...(confirmed && { gatewayPaymentId: capture.gatewayPaymentId, capturedAt: capture.recordedAt }),

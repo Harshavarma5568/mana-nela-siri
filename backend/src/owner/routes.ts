@@ -1,6 +1,7 @@
 import { Router, json, type Request, type RequestHandler, type ErrorRequestHandler } from "express";
 import { rateLimit } from "express-rate-limit";
 import cors from "cors";
+import { operations } from "./orders.js";
 import { catalogue } from "./catalogue.js";
 import { z } from "zod";
 import { env } from "../config/env.js";
@@ -131,6 +132,7 @@ export function adminRouter(policy = ownerPolicy(env)) {
     res.json({ status: "unauthorized" });
   });
 
+  router.use(operations);
   router.use(catalogue);
   router.use((_req, res) => { res.status(404).json({ status: "unauthorized" }); });
   const safeError: ErrorRequestHandler = (error, _req, res, _next) => {
