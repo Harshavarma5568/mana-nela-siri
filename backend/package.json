@@ -4,7 +4,8 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "node --experimental-test-module-mocks --import tsx --test src/workers/__tests__/webhook-refund-policy.test.ts src/workers/__tests__/webhook-retry-policy.test.ts src/workers/__tests__/webhook-ownership.test.ts src/routes/__tests__/catalogue.test.ts src/routes/__tests__/shipping.test.ts src/inventory-worker/inventory.test.ts src/routes/__tests__/payment.test.ts",
+    "test": "node --experimental-test-module-mocks --import tsx --test src/workers/__tests__/webhook-refund-policy.test.ts src/workers/__tests__/webhook-retry-policy.test.ts src/workers/__tests__/webhook-ownership.test.ts src/routes/__tests__/catalogue.test.ts src/routes/__tests__/shipping.test.ts src/inventory-worker/inventory.test.ts src/routes/__tests__/payment.test.ts src/owner/owner.test.ts",
+    "owner:provision": "tsx src/owner/bootstrap.ts",
     "dev": "tsx watch src/server.ts",
     "build": "tsc -p tsconfig.json",
     "start": "node dist/server.js",

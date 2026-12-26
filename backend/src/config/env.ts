@@ -15,6 +15,9 @@ const envSchema = z.object({
     .max(65535)
     .default(4000),
 
+  ADMIN_ORIGIN: z.string().optional(),
+  ADMIN_IDLE_MINUTES: z.string().optional(),
+  ADMIN_ABSOLUTE_MINUTES: z.string().optional(),
   CORS_ORIGIN: z.string().default(""),
 
   RAZORPAY_KEY_ID: z.string().optional(),

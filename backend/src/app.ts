@@ -1,8 +1,9 @@
+import { adminRouter } from "./owner/routes.js";
 import paymentRouter from "./routes/payment.routes.js";
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
-import rateLimit from "express-rate-limit";
+import { rateLimit } from "express-rate-limit";
 
 import { env } from "./config/env.js";
 import healthRouter from "./routes/health.routes.js";
@@ -16,6 +17,7 @@ const app = express();
 
 app.disable("x-powered-by");
 app.use(helmet());
+app.use("/api/admin", adminRouter());
 
 const allowedOrigins = env.CORS_ORIGIN
   ?.split(",")

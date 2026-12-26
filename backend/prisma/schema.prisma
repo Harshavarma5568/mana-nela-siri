@@ -469,6 +469,7 @@ model AdminUser {
   role         AdminRole @default(STAFF)
   isActive     Boolean   @default(true)
 
+  sessions     AdminSession[]
   auditLogs    AuditLog[]
   approvedPaymentAllocations OrderPaymentAllocation[] @relation("PaymentAllocationApprovedBy")
 reviewedPayments Payment[] @relation("PaymentReviewedBy")
@@ -476,6 +477,18 @@ reviewedPayments Payment[] @relation("PaymentReviewedBy")
   reviewedRefunds  Refund[]  @relation("RefundReviewedBy")
   createdAt    DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt    DateTime  @updatedAt @db.Timestamptz(3)
+}
+
+model AdminSession {
+  tokenHash     String    @id
+  adminId       String
+  createdAt     DateTime  @default(now()) @db.Timestamptz(3)
+  idleExpiresAt DateTime  @db.Timestamptz(3)
+  expiresAt     DateTime  @db.Timestamptz(3)
+  admin         AdminUser @relation(fields: [adminId], references: [id], onDelete: Cascade)
+
+  @@index([adminId])
+  @@index([expiresAt])
 }
 
 model AuditLog {
