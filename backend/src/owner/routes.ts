@@ -1,6 +1,7 @@
 import { Router, json, type Request, type RequestHandler, type ErrorRequestHandler } from "express";
 import { rateLimit } from "express-rate-limit";
 import cors from "cors";
+import { catalogue } from "./catalogue.js";
 import { z } from "zod";
 import { env } from "../config/env.js";
 import { csrf, validCsrf, email, newPassword, ownerPolicy, type Policy } from "./security.js";
@@ -90,6 +91,7 @@ export function adminRouter(policy = ownerPolicy(env)) {
   });
   router.use(cors({ origin: policy.origin, credentials: true,
     methods: ["GET","POST"], allowedHeaders: ["Content-Type","X-Admin-CSRF"] }));
+  router.use("/catalogue", json({ limit: "32kb", inflate: false }));
   router.use(json({ limit: "4kb", inflate: false }));
   router.post("/login", limit(5, 15 * 60000), async (req, res) => {
     if (!req.is("application/json") || req.get("X-Admin-CSRF") !== "login") {
@@ -129,7 +131,7 @@ export function adminRouter(policy = ownerPolicy(env)) {
     res.json({ status: "unauthorized" });
   });
 
-  // Register future owner routes above this deny-by-default boundary.
+  router.use(catalogue);
   router.use((_req, res) => { res.status(404).json({ status: "unauthorized" }); });
   const safeError: ErrorRequestHandler = (error, _req, res, _next) => {
     res.status(error?.status >= 400 && error?.status < 500 ? 400 : 503)

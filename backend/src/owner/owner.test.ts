@@ -230,3 +230,272 @@ test("explicit bootstrap refuses weak passwords and existing owners",async () =>
   assert.ok(!JSON.stringify(events).includes(password));
   await assert.rejects(provisionOwner(input));
 });
+
+test("catalogue and inventory require owner, approved origin and CSRF", async () => {
+  for (const path of ["catalogue", "inventory", "products", "products/a", "inventory/movements"])
+    await call(path, 401);
+  const { cookie, data } = await login();
+  await call("catalogue", 403, {}, cookie, "wrong");
+  await call("catalogue", 403, {}, cookie, data.csrfToken, "https://invalid.test");
+  await call("inventory?limit=101", 400, undefined, cookie);
+  await call("products?page=-1", 400, undefined, cookie);
+  user!.role = "STAFF";
+  await call("catalogue", 403, {}, cookie, data.csrfToken);
+});
+
+test("mock owner transport, publication, inventory, conflicting checkout and rollback", async (t) => {
+  const { cookie, data } = await login();
+  const { listActiveProducts } = await import("../services/product.service.js");
+  let state = {
+    revision: 0,
+    categories: [] as any[],
+    products: [] as any[],
+    variants: [] as any[],
+    movements: [] as any[],
+    holds: [] as any[],
+    orders: [] as any[],
+    audit: [] as any[],
+  };
+  let race = false,
+    failAudit = false;
+  const original = { ...db };
+  t.after(() => {
+    Object.assign(db, original);
+  });
+  function unique(ok: boolean) {
+    if (!ok) throw Object.assign(new Error(), { code: "P2002" });
+  }
+  const aggregate = (p: any) => ({
+    ...p,
+    category: state.categories.find((c) => c.id === p.categoryId),
+    variants: state.variants.filter((v) => v.productId === p.id),
+  });
+  Object.assign(db, {
+    async $transaction(work: any, options: any) {
+      if (!options || !options.timeout) return work(db);
+      assert.equal(options.isolationLevel, "Serializable");
+      const before = structuredClone(state);
+      try {
+        return await work(db);
+      } catch (e) {
+        state = before;
+        throw e;
+      }
+    },
+    $queryRaw(sql: TemplateStringsArray, key: string) {
+      if (sql.join("").includes("FOR UPDATE") && !sql.join("").includes("Admin")) {
+        if (race && sql.join("").includes("ProductVariant")) {
+          race = false;
+          state.variants[0].stockQuantity -= 2;
+          state.holds.push({ productVariantId: "v0", quantity: 2 });
+        }
+        return [];
+      }
+      return original.$queryRaw(sql, key);
+    },
+    catalogueRevision: {
+      findUniqueOrThrow: () => ({ revision: state.revision }),
+      update: () => state.revision++,
+    },
+    category: {
+      findMany: () =>
+        state.categories.filter((c) => !c.archived).sort((a, b) => a.sortOrder - b.sortOrder),
+      findFirst: ({ where }: any) => state.categories.find((c) => c.id === where.id && !c.archived),
+      create: ({ data }: any) => {
+        const row = { ...data, id: "c" + state.categories.length };
+        state.categories.push(row);
+        return row;
+      },
+      update: ({ where, data }: any) =>
+        Object.assign(
+          state.categories.find((c) => c.id === where.id),
+          data,
+        ),
+    },
+    product: {
+      count: ({ where }: any) =>
+        state.products.filter(
+          (p) => p.categoryId === where.categoryId && (!where.isActive || p.isActive),
+        ).length,
+      findUnique: ({ where }: any) => state.products.find((p) => p.id === where.id),
+      findFirst: ({ where }: any) => {
+        const p = state.products.find((p) => p.id === where.id && p.isActive === where.isActive);
+        return p && aggregate(p);
+      },
+      findMany: ({ where }: any) =>
+        state.products.filter((p) => !where?.isActive || p.isActive).map(aggregate),
+      create: ({ data }: any) => {
+        unique(!state.products.some((p) => p.slug === data.slug));
+        const row = { ...data, id: "p", images: data.images.create };
+        state.products.push(row);
+        return row;
+      },
+      update: ({ data }: any) =>
+        Object.assign(state.products[0], data, data.images ? { images: data.images.create } : {}),
+    },
+    productVariant: {
+      findMany: ({ skip, take }: any) => state.variants.slice(skip, skip + take),
+      count: () => state.variants.length,
+      create: ({ data }: any) => {
+        unique(!state.variants.some((v) => v.sku === data.sku));
+        const row = { ...data, id: "v" + state.variants.length, stockQuantity: 0 };
+        state.variants.push(row);
+        return row;
+      },
+      update: ({ where, data }: any) =>
+        Object.assign(
+          state.variants.find((v) => v.id === where.id),
+          data,
+        ),
+      findUnique: () => ({ ...state.variants[0], product: state.products[0] }),
+      updateMany: ({ where, data }: any) => {
+        assert.equal(where.stockQuantity, state.variants[0].stockQuantity);
+        state.variants[0].stockQuantity += data.stockQuantity.increment;
+        return { count: 1 };
+      },
+    },
+    stockReservation: {
+      groupBy: () => state.holds.map((h) => ({ ...h, _sum: { quantity: h.quantity } })),
+    },
+    stockMovement: {
+      findMany: () => state.movements,
+      findUnique: ({ where }: any) =>
+        state.movements.find((m) => m.adjustmentKey === where.adjustmentKey),
+      create: ({ data }: any) => {
+        const row = { ...data, id: "m" + state.movements.length };
+        state.movements.unshift(row);
+        return row;
+      },
+    },
+    auditLog: {
+      create: ({ data }: any) => {
+        if (failAudit && data.entityType === "StockMovement") throw Error("private failure");
+        state.audit.push(data);
+      },
+    },
+  });
+  async function send(command: unknown, status = 200, revision = state.revision) {
+    const response = await call("catalogue", status, { revision, command }, cookie, data.csrfToken);
+    if (status === 200) {
+      assert.equal(response.data.status, 200);
+      assert.equal(response.data.data.revision, revision + 1);
+    }
+    return response.data.data;
+  }
+  assert.equal((await call("catalogue", 200, undefined, cookie)).data.data.revision, 0);
+  const category = { kind: "category", value: { name: "Oil", slug: "oil", visible: true } };
+  await send(category);
+  await send({ ...category, id: "c0", value: { ...category.value, name: "Oils" } });
+  await send({ kind: "category", value: { name: "New", slug: "new", visible: true } });
+  assert.equal((await send({ kind: "move", id: "c1", direction: -1 })).categories[0].id, "c1");
+  await send({ kind: "archiveCategory", id: "c1" });
+  const image = { id: "photo", imageUrl: "/optimized/oil.webp", sortOrder: 0, altText: "Bottle" };
+  const value = {
+    name: "Oil",
+    slug: "oil",
+    categoryId: "c0",
+    description: "Test",
+    seoTitle: "",
+    seoDescription: "",
+    images: [image],
+  };
+  const product = { kind: "product", value };
+  for (const imageUrl of [
+    "https://other.test/x.webp",
+    "//evil",
+    "data:image/png;base64,AAA",
+    "/optimized/../x.webp",
+  ])
+    await send({ ...product, value: { ...value, images: [{ ...image, imageUrl }] } }, 400);
+  await send({ ...product, value: { ...value, seoTitle: "<script>" } }, 400);
+  assert.equal((await send(product)).products[0].status, "Draft");
+  await send(product, 409);
+  await send({ kind: "archiveCategory", id: "c0" }, 409);
+  const status = (action: string, code = 200) => send({ kind: "status", id: "p", action }, code);
+  await status("Publish", 400);
+  assert.equal((await listActiveProducts()).length, 0);
+  const fields = {
+    sku: "one",
+    packLabel: "1L",
+    capacityMl: 1000,
+    pricePaise: 100,
+    active: true,
+    threshold: 1,
+    packedWeightGrams: 900,
+    unitWidthMm: 50,
+    unitHeightMm: 100,
+    unitLengthMm: 50,
+  };
+  const variant = { kind: "variant", productId: "p", value: fields };
+  for (const bad of [
+    { pricePaise: 1.2 },
+    { pricePaise: -1 },
+    { unitWidthMm: 0 },
+    { packedWeightGrams: -1 },
+    { stockQuantity: 3 },
+  ])
+    await send({ ...variant, value: { ...fields, ...bad } }, 400);
+  await send({ ...variant, value: { ...fields, unitWidthMm: undefined } });
+  await status("Publish", 400);
+  await send({ ...variant, id: "v0" });
+  await send(variant, 409);
+  const second = await send({
+    ...variant,
+    value: { ...fields, sku: "two", packLabel: "2L", capacityMl: 2000, pricePaise: 175 },
+  });
+  assert.deepEqual(
+    second.inventory.rows.map((v: any) => v.pricePaise),
+    [100, 175],
+  );
+  assert.deepEqual(second.products[0].variantIds, ["v0", "v1"]);
+  const page = await call("inventory?page=2&limit=1", 200, undefined, cookie);
+  assert.equal(page.data.data[0].id, "v1");
+  assert.equal(page.data.total, 2);
+  assert.equal((await call("products/p", 200, undefined, cookie)).data.data.slug, "oil");
+  assert.equal(
+    (await call("products?status=Draft&q=oil&categoryId=c0", 200, undefined, cookie)).data.total,
+    1,
+  );
+  await status("Publish");
+  await send({ ...product, id: "p", value: { ...value, images: [{ ...image, altText: "" }] } }, 400);
+  await send({ ...product, id: "p", value: { ...value, seoTitle: "Test oil" } });
+  assert.equal((await listActiveProducts()).length, 1);
+  await send({ ...category, id: "c0", value: { ...category.value, visible: false } }, 409);
+  const add = {
+    kind: "adjust",
+    variantId: "v0",
+    operation: "Add",
+    units: 5,
+    reason: "Receipt",
+    key: "once",
+  };
+  const revision = state.revision;
+  const receipt = await send(add);
+  assert.equal(receipt.inventory.movements[0].after, 5);
+  await send(add, 200, revision);
+  await send({ ...add, units: 6 }, 409, revision);
+  assert.equal(state.movements.length, 1);
+  assert.equal(state.audit.at(-1).entityType, "StockMovement");
+  failAudit = true;
+  await send({ ...add, key: "failed" }, 503);
+  failAudit = false;
+  assert.equal(state.movements.length, 1);
+  assert.equal(state.variants[0].stockQuantity, 5);
+  // Mock a checkout winning the row lock. Only three units remain available.
+  race = true;
+  const result = await send({ ...add, key: "reduce", operation: "Reduce", units: 3 });
+  assert.equal(result.inventory.rows[0].available, 0);
+  assert.equal(result.inventory.rows[0].reserved, 2);
+  await send({ ...add, key: "negative", operation: "Reduce", units: 1 }, 409);
+  await send({ ...add, key: "below", operation: "Correct", units: 1 }, 409);
+  state.orders.push({ unitPricePaise: 100 });
+  await send({ ...variant, id: "v0", value: { ...fields, pricePaise: 150 } });
+  await status("Unpublish");
+  assert.equal((await listActiveProducts()).length, 0);
+  await status("Republish");
+  await status("Archive");
+  await status("Publish", 409);
+  assert.equal((await listActiveProducts()).length, 0);
+  assert.deepEqual(state.orders, [{ unitPricePaise: 100 }]);
+  assert.deepEqual(state.holds, [{ productVariantId: "v0", quantity: 2 }]);
+});

@@ -114,7 +114,29 @@ enum TrackingEventSource {
   INDIA_POST
 }
 
+model CatalogueRevision {
+  id Int @id
+  revision Int @default(0)
+}
+
+model Category {
+  id String @id @default(cuid())
+  name String
+  slug String @unique
+  visible Boolean
+  archived Boolean @default(false)
+  sortOrder Int
+  products Product[]
+}
+
 model Product {
+  categoryId String
+  category Category @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  status String @default("Draft")
+  seoTitle String @default("")
+  seoDescription String @default("")
+  catalogueVersion Int @default(0)
+
   id          String   @id @default(cuid())
   name        String
   slug        String   @unique
@@ -146,6 +168,8 @@ model ProductImage {
 }
 
 model ProductVariant {
+  capacityMl Int?
+  threshold Int @default(0)
   id                 String   @id @default(cuid())
   productId          String
   sku                String   @unique
@@ -428,6 +452,9 @@ model WebhookEvent {
 }
 
 model StockMovement {
+  adjustmentKey String? @unique
+  adjustment Json?
+  revision Int? @unique
   id               String            @id @default(cuid())
   productVariantId String
   movementType     StockMovementType

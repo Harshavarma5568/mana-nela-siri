@@ -118,6 +118,12 @@ async function calculate(tx: Prisma.TransactionClient, input: CheckoutInput) {
   });
   if (!quote || quote.order || !quote.isAvailable || quote.unavailableReason !== null ||
       quote.expiresAt.getTime() <= Date.now()) invalidQuote();
+  // Owner edits always update the parent. Hold shared locks through reservation
+  // so a concurrent edit either waits or forces a serializable retry.
+  if (!input.items.length) invalidQuote();
+  await tx.$queryRaw`SELECT p."id" FROM "Product" p JOIN "ProductVariant" v
+    ON v."productId" = p."id" WHERE v."id" IN (${Prisma.join(input.items.map(i => i.productVariantId))})
+    ORDER BY p."id" FOR SHARE OF p`;
   const cart = await loadCart(tx, input);
   if (!cart) invalidQuote();
   const expected = quoteData(cart, input.shippingServiceId, quote.quoteGroupId, quote.expiresAt);

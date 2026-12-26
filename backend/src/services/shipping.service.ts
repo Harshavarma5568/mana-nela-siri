@@ -35,7 +35,8 @@ export async function loadCart(tx: Tx, { pincode, items }: Cart) {
     },
     select: {
       id: true, pricePaise: true, stockQuantity: true, unitShippingWeightGrams: true,
-      sku: true, packLabel: true, product: { select: { name: true } },
+      sku: true, packLabel: true, unitLengthMm: true, unitWidthMm: true, unitHeightMm: true, capacityMl: true,
+      product: { select: { name: true, catalogueVersion: true } },
     },
   });
   const byId = new Map(variants.map(v => [v.id, v]));
@@ -70,7 +71,9 @@ export function quoteData(cart: LoadedCart, serviceId: Service, quoteGroupId: st
     shippingFeePaise, isAvailable: true, tariffVersion: policy.version,
     tariffSource: policy.verifiedTable, expiresAt,
   };
-  const contents = lines.map(({variant, quantity}) => [variant.id, quantity, variant.unitShippingWeightGrams]);
+  const contents = lines.map(({variant, quantity}) => [variant.id, quantity,
+    variant.unitShippingWeightGrams, variant.unitLengthMm, variant.unitWidthMm, variant.unitHeightMm,
+    variant.capacityMl, variant.sku, variant.packLabel, variant.product.name, variant.product.catalogueVersion]);
   const binding = digest([origin, fields, rules.zone, rule, policy.ttlSeconds, contents]);
   const prices = digest(lines.map(line => line.variant.pricePaise));
   return { ...fields, id: binding + "." + prices };

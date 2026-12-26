@@ -177,6 +177,7 @@ export async function reserveStockInTransaction(
       where: {
         id: item.productVariantId,
         isActive: true,
+        product: { isActive: true },
         stockQuantity: { gte: item.quantity },
       },
       data: {

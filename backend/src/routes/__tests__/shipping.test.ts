@@ -37,10 +37,10 @@ test("contract slabs on both sides of every boundary across four zones", () => {
 
 test("guest quote, review and atomic reservation with isolated Prisma", async t => {
   const variant = { unitShippingWeightGrams: null as number | null, stockQuantity: 3,
-    product: { name: "Test" }, sku: "TEST", packLabel: "Test", pricePaise: 123 };
+    unitWidthMm: 10, product: { name: "Test", catalogueVersion: 0 }, sku: "TEST", packLabel: "Test", pricePaise: 123 };
   const quotes = new Map<string, any>();
   let state = { order: null as any, holds: [] as any[], movements: 0 };
-  let conflict = false;
+  let conflict = false, published = true;
   const db = {
     $queryRaw: async () => [{ now: new Date() }],
     async $transaction(fn: (client: unknown) => Promise<unknown>) {
@@ -57,7 +57,7 @@ test("guest quote, review and atomic reservation with isolated Prisma", async t 
       },
     },
     productVariant: {
-      findMany: ({where}: any) => [{ ...variant, id: where.id.in[0] }],
+      findMany: ({where}: any) => where.product.isActive && !published ? [] : [{ ...variant, id: where.id.in[0] }],
       updateMany: ({where}: any) => {
         assert.equal(where.stockQuantity.gte, 2);
         return { count: conflict ? 0 : 1 };
@@ -127,6 +127,15 @@ test("guest quote, review and atomic reservation with isolated Prisma", async t 
     ...policy.destinations, "123457": policy.destinations["123456"],
   }});
   assert.equal((await post("/checkout",{...input,pincode:"123457"},409)).code,"QUOTE");
+  published = false;
+  assert.equal((await post("/checkout",input,409)).code,"QUOTE");
+  published = true;
+  variant.unitWidthMm++;
+  assert.equal((await post("/checkout",input,409)).code,"QUOTE");
+  variant.unitWidthMm--;
+  variant.product.catalogueVersion++;
+  assert.equal((await post("/checkout",input,409)).code,"QUOTE");
+  variant.product.catalogueVersion--;
   variant.unitShippingWeightGrams = 301;
   assert.equal((await post("/checkout",input,409)).code,"QUOTE");
   variant.unitShippingWeightGrams = 300;
@@ -155,6 +164,8 @@ test("guest quote, review and atomic reservation with isolated Prisma", async t 
   assert.equal(created.shippingServiceId,"standard");
   assert.equal(created.status,"PENDING_PAYMENT");
   assert.equal(created.totalPaise,review.totalPaise);
+  published = false;
+  variant.pricePaise++;
   const remaining = Date.parse(created.reservationExpiresAt) - Date.parse(created.serverTime);
   assert.ok(remaining > 295000 && remaining <= 300000);
   assert.equal((await post("/checkout",input)).data.reservationExpiresAt,created.reservationExpiresAt);
