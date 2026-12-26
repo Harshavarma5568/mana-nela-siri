@@ -1,3 +1,4 @@
+import { isRefundBlockingAllocation } from "../workers/webhook-refund-policy.js";
 import {
   CaptureReconciliationStatus,
   OrderStatus,
@@ -321,6 +322,7 @@ export async function allocateCapturedPaymentToOrder(
           const capture = await tx.paymentCapture.findUnique({
             where: { id: captureId },
             select: {
+              refunds: { select: { gatewayStatus: true, reconciliationStatus: true } },
               id: true,
               paymentId: true,
               amountPaise: true,
@@ -456,7 +458,8 @@ export async function allocateCapturedPaymentToOrder(
               CaptureReconciliationStatus.REFUND_PENDING ||
             capture.reconciliationStatus ===
               CaptureReconciliationStatus.REFUNDED ||
-            capture.payment.status === PaymentStatus.REFUNDED
+            capture.payment.status === PaymentStatus.REFUNDED ||
+            capture.refunds.some(isRefundBlockingAllocation)
           ) {
             return {
               status: "MANUAL_REVIEW",

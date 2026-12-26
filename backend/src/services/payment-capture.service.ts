@@ -1,3 +1,4 @@
+import { sessionMethod } from "./payment-session.js";
 import {
   CaptureReconciliationStatus,
   PaymentStatus,
@@ -21,6 +22,7 @@ export class PaymentCaptureError extends Error {
  * Never pass raw browser callback data directly to this service.
  */
 export interface VerifiedGatewayCapture {
+  method?: string;
   id: string;
   order_id: string;
   amount: number;
@@ -85,6 +87,21 @@ export async function recordVerifiedPaymentCapture(
   }
 
   const gatewayCreatedAt = validateGatewayCapture(gateway);
+  const expectedMethod = sessionMethod(paymentRecordId);
+  let method = gateway.method;
+  // Legacy webhook projections omit method. Fetch only for scoped sessions,
+  // outside the transaction, and retain the capture for review on uncertainty.
+  if (expectedMethod && !method) {
+    try {
+      const { razorpay } = await import("../config/razorpay.js");
+      const details = await razorpay?.payments.fetch(gateway.id);
+      if (details?.id === gateway.id && details.order_id === gateway.order_id &&
+          details.amount === gateway.amount && details.currency === gateway.currency &&
+          details.status === "captured" && details.captured === true) method = details.method;
+    } catch {
+      method = undefined;
+    }
+  }
 
   try {
     return await prisma.$transaction(
@@ -205,6 +222,18 @@ export async function recordVerifiedPaymentCapture(
             data: {
               status: PaymentStatus.CAPTURED,
             },
+          });
+        }
+
+        if (expectedMethod && method !== expectedMethod &&
+            capture.reconciliationStatus === CaptureReconciliationStatus.PENDING_REVIEW) {
+          await tx.order.updateMany({
+            where: { id: payment.orderId, status: "PENDING_PAYMENT" },
+            data: { status: "PAYMENT_REVIEW" },
+          });
+          await tx.payment.updateMany({
+            where: { id: payment.id, reconciliationStatus: "NOT_REQUIRED" },
+            data: { reconciliationStatus: "PENDING_REVIEW", reconciliationReason: "Capture method requires review." },
           });
         }
 

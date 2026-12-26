@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import test, { mock } from "node:test";
@@ -147,7 +148,10 @@ test("guest quote, review and atomic reservation with isolated Prisma", async t 
   assert.equal((await post("/checkout",input,409)).code,"STOCK");
   assert.equal(state.order,null);
   conflict = false;
+  process.env.GUEST_PAYMENT_SECRET = randomBytes(32).toString("hex");
   const created = (await post("/checkout",input,201)).data;
+  assert.match(created.paymentToken, /^\d+\.[\w-]{43}$/);
+  assert.equal((await post("/checkout",input)).data.paymentToken,created.paymentToken);
   assert.equal(created.shippingServiceId,"standard");
   assert.equal(created.status,"PENDING_PAYMENT");
   assert.equal(created.totalPaise,review.totalPaise);

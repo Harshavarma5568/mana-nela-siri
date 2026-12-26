@@ -1,3 +1,4 @@
+import { paymentAccess } from "../services/payment-access.js";
 import { cartSchema } from "./shipping.routes.js";
 import { Router } from "express";
 import { z } from "zod";
@@ -21,6 +22,7 @@ const checkoutSchema = z.object({
 }).strict();
 
 router.post(["/", "/review"], async (req, res, next) => {
+  res.set("Cache-Control", "no-store");
   try {
     const parsed = checkoutSchema.safeParse(req.body);
 
@@ -62,6 +64,7 @@ router.post(["/", "/review"], async (req, res, next) => {
         ? "Existing checkout retrieved."
         : "Checkout created and stock reserved.",
       data: {
+        ...paymentAccess(result.order.id, result.reservation.expiresAt),
         orderId: result.order.id,
         orderNumber: result.order.orderNumber,
         status: result.order.status,

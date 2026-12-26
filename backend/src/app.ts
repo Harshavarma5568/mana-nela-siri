@@ -1,3 +1,4 @@
+import paymentRouter from "./routes/payment.routes.js";
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
@@ -35,6 +36,8 @@ const razorpayWebhookRateLimit = rateLimit({
 });
 
 app.use("/api/webhooks/razorpay", razorpayWebhookRateLimit, express.raw({ type: "application/json", limit: "1mb" }), razorpayWebhookRouter);
+
+app.use("/api/payments", paymentRouter);
 
 app.use(express.json({ limit: "100kb" }));
 

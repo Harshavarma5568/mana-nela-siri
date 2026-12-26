@@ -9,7 +9,7 @@ function fixture() {
     stock: 2, order: { status: "PENDING_PAYMENT", totalPaise: 100, items: [{ ...item }] },
     payment: { orderId: "o", status: "CAPTURED", currency: "INR", amountPaise: 100,
       reconciliationStatus: "NOT_REQUIRED" },
-    capture: { id: "c", paymentId: "p", amountPaise: 100, currency: "INR",
+    capture: { refunds: [], id: "c", paymentId: "p", amountPaise: 100, currency: "INR",
       reconciliationStatus: "PENDING_REVIEW" },
     holds: [] as any[], movements: [] as any[], allocation: null as any,
   };
