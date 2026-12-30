@@ -1,7 +1,12 @@
 import { lazy, Suspense, useEffect, useState, useRef } from 'react'
 import { formatINR } from './currency'
 import { validPin } from './delivery'
-import { forgetAddress, readSavedAddress, savedAddressKey, type SavedAddress } from './savedAddress'
+import {
+  forgetAddress,
+  readSavedAddress,
+  savedAddressKey,
+  type SavedAddress,
+} from './savedAddress'
 import './savedAddress.css'
 import {
   apiQuote,
@@ -33,7 +38,9 @@ export function Shipping({
   blocked: boolean
 } & BagContext) {
   const [pin, setPin] = useState('')
-  const [savedAddress, setSavedAddress] = useState(() => live ? readSavedAddress(origin) : null)
+  const [savedAddress, setSavedAddress] = useState(() =>
+    live ? readSavedAddress(origin) : null,
+  )
   const [useSaved, setUseSaved] = useState(false)
   const [addressNotice, setAddressNotice] = useState('')
   useEffect(() => {
@@ -141,22 +148,44 @@ export function Shipping({
       {live && savedAddress && (
         <div className="mns-saved-address" aria-label="Saved delivery address">
           <strong>Saved delivery address</strong>
-          <span>{savedAddress.city}, {savedAddress.state} &middot; {savedAddress.pincode}</span>
+          <span>
+            {savedAddress.city}, {savedAddress.state} &middot;{' '}
+            {savedAddress.pincode}
+          </span>
           <div className="mns-address-actions">
-            <button type="button" className="text-button" onClick={() => {
-              setPin(savedAddress.pincode)
-              setUseSaved(true)
-              setAddressNotice('')
-            }}>Use saved address</button>
-            <button type="button" className="text-button" onClick={() => {
-              if (forgetAddress(origin)) {
-                setSavedAddress(null)
-                setUseSaved(false)
-                setAddressNotice('Saved address removed from this device.')
-              } else setAddressNotice('Could not remove the saved address. Check browser storage.')
-            }}>Remove saved address</button>
+            <button
+              type="button"
+              className="text-button"
+              onClick={() => {
+                setPin(savedAddress.pincode)
+                setUseSaved(true)
+                setAddressNotice('')
+              }}
+            >
+              Use saved address
+            </button>
+            <button
+              type="button"
+              className="text-button"
+              onClick={() => {
+                if (forgetAddress(origin)) {
+                  setSavedAddress(null)
+                  setUseSaved(false)
+                  setAddressNotice('Saved address removed from this device.')
+                } else
+                  setAddressNotice(
+                    'Could not remove the saved address. Check browser storage.',
+                  )
+              }}
+            >
+              Remove saved address
+            </button>
           </div>
-          {useSaved && <small>Saved address selected. Check the available delivery service.</small>}
+          {useSaved && (
+            <small>
+              Saved address selected. Check the available delivery service.
+            </small>
+          )}
         </div>
       )}
       {addressNotice && <small role="status">{addressNotice}</small>}

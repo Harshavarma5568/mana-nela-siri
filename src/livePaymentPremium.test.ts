@@ -9,22 +9,41 @@ describe('premium live payment', () => {
     expect(checkoutMethods(methods, 'Windows desktop', true)).toEqual(methods)
     expect(checkoutMethods(['card'], 'Windows desktop', true)).toEqual(['card'])
     expect(checkoutMethods([], 'Windows desktop', true)).toEqual([])
-    expect(checkoutMethods(methods, 'Windows desktop')).toEqual(['card', 'netbanking'])
+    expect(checkoutMethods(methods, 'Windows desktop')).toEqual([
+      'card',
+      'netbanking',
+    ])
   })
   it('uses only documented non-collect UPI flows without changing order binding', () => {
     const order = { amountPaise: 96000, currency: 'INR' } as Reservation
     const session = {
-      method: 'upi', keyId: 'rzp_test_fixture',
-      gatewayOrderId: 'order_fixture', until: Date.now() + 300000,
+      method: 'upi',
+      keyId: 'rzp_test_fixture',
+      gatewayOrderId: 'order_fixture',
+      until: Date.now() + 300000,
     } as LiveSession
-    const options = checkoutOptions(order, session, () => {}, () => {}, true)
+    const options = checkoutOptions(
+      order,
+      session,
+      () => {},
+      () => {},
+      true,
+    )
     expect(options.config.display.blocks.selected.instruments).toEqual([
       { method: 'upi', flows: ['intent', 'qr'] },
     ])
     expect(options.order_id).toBe(session.gatewayOrderId)
     expect(options.amount).toBe(order.amountPaise)
     expect(options.retry.enabled).toBe(false)
-    const card = checkoutOptions(order, { ...session, method: 'card' }, () => {}, () => {}, true)
-    expect(card.config.display.blocks.selected.instruments).toEqual([{ method: 'card' }])
+    const card = checkoutOptions(
+      order,
+      { ...session, method: 'card' },
+      () => {},
+      () => {},
+      true,
+    )
+    expect(card.config.display.blocks.selected.instruments).toEqual([
+      { method: 'card' },
+    ])
   })
 })

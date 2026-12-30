@@ -3,7 +3,12 @@ import { useEffect, useState } from 'react'
 import { ArrowLeft, ArrowRight, Search, ShoppingBag } from 'lucide-react'
 import { Home, ProductGrid, ProductImage, SocialLinks } from './Storefront'
 import type { CatalogueProduct } from './catalogue'
-import { ProductUnavailable, readCatalogue, readPublicCategories, type PublicCategory } from './catalogueApi'
+import {
+  ProductUnavailable,
+  readCatalogue,
+  readPublicCategories,
+  type PublicCategory,
+} from './catalogueApi'
 import { formatINR } from './currency'
 import { MyOrders } from './MyOrders'
 
@@ -216,7 +221,8 @@ function CatalogueView({
   const activeCategoryId = activeCategory?.id
   const filtered = result.filter(
     p =>
-      (p.category?.id === activeCategoryId && !!activeCategoryId) &&
+      p.category?.id === activeCategoryId &&
+      !!activeCategoryId &&
       p.name.toLowerCase().includes(query.trim().toLowerCase()),
   )
   return (
@@ -259,7 +265,6 @@ function CatalogueView({
             className="text-button"
             onClick={() => {
               setQuery('')
-
             }}
           >
             Clear search

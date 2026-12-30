@@ -138,11 +138,19 @@ function decodeReview(
   if (
     productGstRateBps !== undefined &&
     (productGstRateBps !== 500 ||
-      taxPaise !== items.reduce((sum, line) => sum + Math.floor((line.lineTotalPaise + 10) / 20), 0))
+      taxPaise !==
+        items.reduce(
+          (sum, line) => sum + Math.floor((line.lineTotalPaise + 10) / 20),
+          0,
+        ))
   )
     return invalid()
   return {
-    items, subtotalPaise, shippingFeePaise, taxPaise, totalPaise,
+    items,
+    subtotalPaise,
+    shippingFeePaise,
+    taxPaise,
+    totalPaise,
     ...(productGstRateBps === 500 ? { productGstRateBps: 500 as const } : {}),
   }
 }
@@ -244,9 +252,11 @@ export async function checkout(
   }
   if ((status !== 200 && status !== 201) || data.status !== 'PENDING_PAYMENT')
     return invalid()
-  if (review.totalPaise !== action.review.totalPaise ||
-      review.taxPaise !== action.review.taxPaise ||
-      review.subtotalPaise !== action.review.subtotalPaise)
+  if (
+    review.totalPaise !== action.review.totalPaise ||
+    review.taxPaise !== action.review.taxPaise ||
+    review.subtotalPaise !== action.review.subtotalPaise
+  )
     throw new Conflict('Total changed. Review your bag again.')
   const expiresAt = timestamp(data.reservationExpiresAt)
   const remaining = expiresAt - serverTime
@@ -272,7 +282,9 @@ export async function checkout(
   return {
     review: {
       ...review,
-      ...(action.review.productGstRateBps === 500 ? { productGstRateBps: 500 as const } : {}),
+      ...(action.review.productGstRateBps === 500
+        ? { productGstRateBps: 500 as const }
+        : {}),
     },
     reservation: {
       orderId: text(data.orderId),

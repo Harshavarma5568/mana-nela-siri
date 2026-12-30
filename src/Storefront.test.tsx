@@ -60,20 +60,29 @@ it('handles an empty catalogue without injecting demo bottles', () => {
 
 it('shows a single active oil on the homepage and every oil in the shop grid', () => {
   const items = ['black', 'coconut', 'sunflower'].map(product)
-  const home = renderToStaticMarkup(<Home items={items} shop={() => {}} onOpen={() => {}} />)
+  const home = renderToStaticMarkup(
+    <Home items={items} shop={() => {}} onOpen={() => {}} />,
+  )
   expect(home).toContain('aria-label="Our oils carousel"')
   expect(home).toContain('data-active-product="black"')
   expect(home).toContain('aria-label="View black"')
   expect(home).not.toContain('aria-label="View coconut"')
   expect(home).not.toContain('class="product-grid"')
-  const shop = renderToStaticMarkup(<ProductGrid items={items} onOpen={() => {}} />)
+  const shop = renderToStaticMarkup(
+    <ProductGrid items={items} onOpen={() => {}} />,
+  )
   expect(shop).toContain('class="product-grid"')
-  for (const item of items) expect(shop).toContain('<strong>' + item.name + '</strong>')
+  for (const item of items)
+    expect(shop).toContain('<strong>' + item.name + '</strong>')
 })
 
 it('omits rolling controls for zero or one oil', () => {
-  expect(renderToStaticMarkup(<HomeOilCarousel items={[]} onOpen={() => {}} />)).toBe('')
-  const html = renderToStaticMarkup(<HomeOilCarousel items={[product('one')]} onOpen={() => {}} />)
+  expect(
+    renderToStaticMarkup(<HomeOilCarousel items={[]} onOpen={() => {}} />),
+  ).toBe('')
+  const html = renderToStaticMarkup(
+    <HomeOilCarousel items={[product('one')]} onOpen={() => {}} />,
+  )
   expect(html).toContain('aria-label="View one"')
   expect(html).not.toContain('aria-label="Next oil"')
 })

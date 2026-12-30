@@ -318,12 +318,22 @@ it('validates the server GST amount and preserves the reviewed rate on reservati
   const patch = { productGstRateBps: 500, taxPaise: 12, totalPaise: 1492 }
   const checked = (await review(patch)).review
   expect(checked.productGstRateBps).toBe(500)
-  await expect(review({ ...patch, taxPaise: 11, totalPaise: 1491 })).rejects.toThrow()
+  await expect(
+    review({ ...patch, taxPaise: 11, totalPaise: 1491 }),
+  ).rejects.toThrow()
   const reserved = await checkout(
-    source({ taxPaise: 12, totalPaise: 1492, orderNumber: 'TEST',
-      orderId: 'id', status: 'PENDING_PAYMENT',
-      reservationExpiresAt: '2026-12-25T00:05:00Z' }),
-    request, context, { kind: 'reserve', key: 'gst', review: checked }, signal,
+    source({
+      taxPaise: 12,
+      totalPaise: 1492,
+      orderNumber: 'TEST',
+      orderId: 'id',
+      status: 'PENDING_PAYMENT',
+      reservationExpiresAt: '2026-12-25T00:05:00Z',
+    }),
+    request,
+    context,
+    { kind: 'reserve', key: 'gst', review: checked },
+    signal,
   )
   expect(reserved.reservation?.amountPaise).toBe(1492)
   expect(reserved.review.productGstRateBps).toBe(500)

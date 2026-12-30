@@ -77,7 +77,10 @@ export async function initiate<M extends PaymentMode>(
   key: string,
   signal: AbortSignal,
 ): Promise<Session<M>> {
-  if ((method !== 'checkout' && !Object.hasOwn(methods, method)) || Date.now() >= order.until)
+  if (
+    (method !== 'checkout' && !Object.hasOwn(methods, method)) ||
+    Date.now() >= order.until
+  )
     return invalid()
   signal.throwIfAborted()
   const start = Date.now()

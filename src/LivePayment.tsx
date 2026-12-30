@@ -80,13 +80,17 @@ export function gatewayEvents(
 export function checkoutOptions(
   order: Pick<Reservation, 'amountPaise' | 'currency'>,
   session: Pick<LiveSession, 'keyId' | 'gatewayOrderId' | 'until'> &
-    ({ method: LiveMethod } | { method: 'checkout'; allowedMethods: LiveMethod[] }),
+    (
+      | { method: LiveMethod }
+      | { method: 'checkout'; allowedMethods: LiveMethod[] }
+    ),
   handler: (value: unknown) => void,
   ondismiss: () => void,
   enableUpiQr = false,
 ) {
   const { method } = session
-  const allowed = session.method === 'checkout' ? session.allowedMethods : [session.method]
+  const allowed =
+    session.method === 'checkout' ? session.allowedMethods : [session.method]
   if (!allowed.length) throw new Error('Payment unavailable')
   return {
     key: session.keyId,
@@ -104,7 +108,13 @@ export function checkoutOptions(
             name: method === 'checkout' ? 'Payment methods' : methods[method],
             instruments: allowed.map(method =>
               method === 'upi'
-                ? { method, flows: (enableUpiQr || session.method === 'checkout') ? ['intent', 'qr'] : ['intent'] }
+                ? {
+                    method,
+                    flows:
+                      enableUpiQr || session.method === 'checkout'
+                        ? ['intent', 'qr']
+                        : ['intent'],
+                  }
                 : { method },
             ),
           },
@@ -159,27 +169,38 @@ export function LivePayment({
   const gateway = useRef<InstanceType<Checkout> | null>(null)
   const busy = useRef(false)
   const confirmedCallback = useRef(onConfirmed)
-  useEffect(() => { confirmedCallback.current = onConfirmed }, [onConfirmed])
+  useEffect(() => {
+    confirmedCallback.current = onConfirmed
+  }, [onConfirmed])
   useEffect(() => {
     if (!link || !session) return
     const poll = new AbortController()
     const timer = window.setInterval(() => {
       if (busy.current || poll.signal.aborted) return
       busy.current = true
-      void api.check(session, poll.signal).then(result => {
-        if (poll.signal.aborted) return
-        if (result === 'confirmed') {
-          setState(result)
-          confirmedCallback.current()
-        } else if (result === 'reconciliation' || result === 'expired') {
-          setState(result)
-          window.clearInterval(timer)
-        }
-      }).catch(() => {
-        // The visible status button remains available after transient errors.
-      }).finally(() => { busy.current = false })
+      void api
+        .check(session, poll.signal)
+        .then(result => {
+          if (poll.signal.aborted) return
+          if (result === 'confirmed') {
+            setState(result)
+            confirmedCallback.current()
+          } else if (result === 'reconciliation' || result === 'expired') {
+            setState(result)
+            window.clearInterval(timer)
+          }
+        })
+        .catch(() => {
+          // The visible status button remains available after transient errors.
+        })
+        .finally(() => {
+          busy.current = false
+        })
     }, 5000)
-    return () => { window.clearInterval(timer); poll.abort() }
+    return () => {
+      window.clearInterval(timer)
+      poll.abort()
+    }
   }, [api, link, session])
   useEffect(() => {
     const current = new AbortController()
@@ -219,7 +240,14 @@ export function LivePayment({
   }
   async function start() {
     const signal = controller.current!.signal
-    if (busy.current || expired || session || Date.now() >= order.until || !available.length) return
+    if (
+      busy.current ||
+      expired ||
+      session ||
+      Date.now() >= order.until ||
+      !available.length
+    )
+      return
     busy.current = true
     setState('starting')
     let opened = false
@@ -272,18 +300,28 @@ export function LivePayment({
   }
   async function prepareShare() {
     const signal = controller.current!.signal
-    if (busy.current || expired || session || Date.now() >= order.until || !available.length) return
+    if (
+      busy.current ||
+      expired ||
+      session ||
+      Date.now() >= order.until ||
+      !available.length
+    )
+      return
     busy.current = true
     setState('starting')
     try {
       const active = await api.start('checkout', signal)
       const token = await api.share(active, signal)
       if (signal.aborted) return
-      setLink(sharedUrl(window.location.origin, import.meta.env.BASE_URL, token))
+      setLink(
+        sharedUrl(window.location.origin, import.meta.env.BASE_URL, token),
+      )
       setSession(active)
       setState('shared')
     } catch (error) {
-      if (!signal.aborted) setState(error instanceof PaymentIssue ? error.state : 'retry')
+      if (!signal.aborted)
+        setState(error instanceof PaymentIssue ? error.state : 'retry')
     } finally {
       busy.current = false
     }
@@ -294,16 +332,22 @@ export function LivePayment({
       () => setShareNotice('Payment link copied.'),
       () => setShareNotice('Select the link below to copy it.'),
     )
-    if (!navigator.clipboard) setShareNotice('Select the link below to copy it.')
+    if (!navigator.clipboard)
+      setShareNotice('Select the link below to copy it.')
   }
   function shareLink() {
     if (Date.now() >= order.until || !link || !navigator.share) return
-    void navigator.share({ title: 'Mana Nela Siri · Payment request', url: link }).catch(() => {
-      setShareNotice('You can copy the link instead.')
-    })
+    void navigator
+      .share({ title: 'Mana Nela Siri · Payment request', url: link })
+      .catch(() => {
+        setShareNotice('You can copy the link instead.')
+      })
   }
   const closed = expired && !session
-  const canChoose = !closed && !session && available.length > 0 &&
+  const canChoose =
+    !closed &&
+    !session &&
+    available.length > 0 &&
     (state === 'ready' || state === 'retry')
 
   return (
@@ -319,7 +363,11 @@ export function LivePayment({
         </span>
       </div>
 
-      <p className="mns-payment-status" role="status" data-state={closed ? 'expired' : state}>
+      <p
+        className="mns-payment-status"
+        role="status"
+        data-state={closed ? 'expired' : state}
+      >
         {closed ? notices.expired : notices[state]}
       </p>
 
@@ -329,35 +377,66 @@ export function LivePayment({
           className="primary-button mns-payment-pay"
           onClick={() => void start()}
         >
-          <span>{state === 'retry' ? 'Retry secure checkout' : 'Pay securely · ' + formatINR(order.amountPaise)}</span>
+          <span>
+            {state === 'retry'
+              ? 'Retry secure checkout'
+              : 'Pay securely · ' + formatINR(order.amountPaise)}
+          </span>
           <ArrowRight size={18} aria-hidden="true" />
         </button>
       )}
 
       {canChoose && (
-        <button type="button" className="mns-share-pay" onClick={() => void prepareShare()}>
+        <button
+          type="button"
+          className="mns-share-pay"
+          onClick={() => void prepareShare()}
+        >
           <Link size={18} aria-hidden="true" />
-          <span><strong>Share payment link</strong><small>Let someone else pay for this order</small></span>
+          <span>
+            <strong>Share payment link</strong>
+            <small>Let someone else pay for this order</small>
+          </span>
         </button>
       )}
 
-      {link && !expired && ['shared', 'pending', 'checking'].includes(state) && (
-        <div className="mns-share-panel">
-          <label>Payment link
-            <input readOnly value={link} onFocus={event => event.currentTarget.select()} />
-          </label>
-          <div className="mns-share-actions">
-            <button type="button" onClick={copyLink}><Copy size={16} aria-hidden="true" /> Copy link</button>
-            {typeof navigator.share === 'function' && (
-              <button type="button" onClick={shareLink}><Share2 size={16} aria-hidden="true" /> Share link</button>
+      {link &&
+        !expired &&
+        ['shared', 'pending', 'checking'].includes(state) && (
+          <div className="mns-share-panel">
+            <label>
+              Payment link
+              <input
+                readOnly
+                value={link}
+                onFocus={event => event.currentTarget.select()}
+              />
+            </label>
+            <div className="mns-share-actions">
+              <button type="button" onClick={copyLink}>
+                <Copy size={16} aria-hidden="true" /> Copy link
+              </button>
+              {typeof navigator.share === 'function' && (
+                <button type="button" onClick={shareLink}>
+                  <Share2 size={16} aria-hidden="true" /> Share link
+                </button>
+              )}
+            </div>
+            <p>
+              Valid only while your stock reservation is active. Share only with
+              someone you trust.
+            </p>
+            {['127.0.0.1', 'localhost', '[::1]'].includes(
+              window.location.hostname,
+            ) && (
+              <p>
+                Local test link: other devices cannot open it until the
+                storefront is deployed.
+              </p>
             )}
+            <p role="status">{shareNotice}</p>
           </div>
-          <p>Valid only while your stock reservation is active. Share only with someone you trust.</p>
-          {['127.0.0.1', 'localhost', '[::1]'].includes(window.location.hostname) &&
-            <p>Local test link: other devices cannot open it until the storefront is deployed.</p>}
-          <p role="status">{shareNotice}</p>
-        </div>
-      )}
+        )}
 
       {session && state !== 'confirmed' && (
         <button

@@ -18,7 +18,11 @@ import type { Reservation } from './payment'
 import { mockCheckout } from './checkoutMock'
 import { formatINR } from './currency'
 import { services, type QuoteRequest } from './shipping'
-import { guestFromSaved, rememberAddress, type SavedAddress } from './savedAddress'
+import {
+  guestFromSaved,
+  rememberAddress,
+  type SavedAddress,
+} from './savedAddress'
 
 const fields = [
   ['customerName', 'Full name'],
@@ -59,18 +63,23 @@ export default function GuestCheckout({
   )
   const [now, setNow] = useState(Date.now)
   const reserveStarted = useRef(false)
-  const availableAddress = live ? guestFromSaved(savedAddress, request.pincode, city, state) : null
+  const availableAddress = live
+    ? guestFromSaved(savedAddress, request.pincode, city, state)
+    : null
   const [remember, setRemember] = useState(false)
   const [saveNotice, setSaveNotice] = useState('')
-  const [guest, setGuest] = useState<Guest>(() => (useSavedAddress && availableAddress) || {
-    customerName: '',
-    customerMobile: '',
-    house: '',
-    street: '',
-    locality: '',
-    city,
-    state,
-  })
+  const [guest, setGuest] = useState<Guest>(
+    () =>
+      (useSavedAddress && availableAddress) || {
+        customerName: '',
+        customerMobile: '',
+        house: '',
+        street: '',
+        locality: '',
+        city,
+        state,
+      },
+  )
   const [touched, setTouched] = useState<Partial<Record<keyof Guest, boolean>>>(
     {},
   )
@@ -189,7 +198,9 @@ export default function GuestCheckout({
           setRemember(false)
           setSaveNotice('Delivery address saved on this device.')
         } else {
-          setSaveNotice('Address could not be saved on this device. You can still continue.')
+          setSaveNotice(
+            'Address could not be saved on this device. You can still continue.',
+          )
         }
       }
     } catch (error) {
@@ -286,12 +297,20 @@ export default function GuestCheckout({
                 {availableAddress && (
                   <div className="mns-saved-address">
                     <strong>Saved delivery address</strong>
-                    <span>{availableAddress.city} &middot; {request.pincode}</span>
-                    <button type="button" className="text-button" disabled={busy || conflict}
+                    <span>
+                      {availableAddress.city} &middot; {request.pincode}
+                    </span>
+                    <button
+                      type="button"
+                      className="text-button"
+                      disabled={busy || conflict}
                       onClick={() => {
                         setGuest(availableAddress)
                         setTouched({})
-                      }}>Fill saved details</button>
+                      }}
+                    >
+                      Fill saved details
+                    </button>
                   </div>
                 )}
                 {fields.map(([name, label]) => {
@@ -310,7 +329,9 @@ export default function GuestCheckout({
                         </datalist>
                       ) : null}
                       <input
-                        list={name === 'locality' ? 'postal-offices' : undefined}
+                        list={
+                          name === 'locality' ? 'postal-offices' : undefined
+                        }
                         id={'guest-' + name}
                         value={guest[name] ?? ''}
                         type={name === 'customerMobile' ? 'tel' : 'text'}
@@ -324,7 +345,10 @@ export default function GuestCheckout({
                         }
                         required={name !== 'landmark'}
                         onBlur={() =>
-                          setTouched(previous => ({ ...previous, [name]: true }))
+                          setTouched(previous => ({
+                            ...previous,
+                            [name]: true,
+                          }))
                         }
                         readOnly={busy || conflict}
                         aria-invalid={!!error}
@@ -351,7 +375,9 @@ export default function GuestCheckout({
                       onChange={event => setRemember(event.target.checked)}
                     />
                     <span className="mns-remember-copy">
-                      <span className="mns-remember-title">Remember this address on this device</span>
+                      <span className="mns-remember-title">
+                        Remember this address on this device
+                      </span>
                     </span>
                     <span className="mns-remember-switch" aria-hidden="true" />
                   </label>
@@ -373,7 +399,11 @@ export default function GuestCheckout({
                     {item.productName} &middot; {item.variantLabel} &times;{' '}
                     {item.quantity} &middot; {formatINR(item.lineTotalPaise)}
                     {review.productGstRateBps === 500 && (
-                      <small> &middot; GST (5%) {formatINR(Math.floor((item.lineTotalPaise + 10) / 20))}</small>
+                      <small>
+                        {' '}
+                        &middot; GST (5%){' '}
+                        {formatINR(Math.floor((item.lineTotalPaise + 10) / 20))}
+                      </small>
                     )}
                   </p>
                 ))}

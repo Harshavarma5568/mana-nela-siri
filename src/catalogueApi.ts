@@ -138,7 +138,6 @@ export function readCatalogue(
   })
 }
 
-
 export type PublicCategory = {
   id: string
   name: string

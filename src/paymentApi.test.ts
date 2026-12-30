@@ -294,8 +294,12 @@ it.each([true, false])(
 it('opens all server-approved instruments together and verifies the same session', async () => {
   const { api, respond, fetcher } = setup()
   const allowed = ['upi', 'card', 'netbanking']
-  const unified = { ...start, method: 'checkout', allowedMethods: allowed,
-    reference: 'p2_7_' + 'a'.repeat(24) }
+  const unified = {
+    ...start,
+    method: 'checkout',
+    allowedMethods: allowed,
+    reference: 'p2_7_' + 'a'.repeat(24),
+  }
   respond({ ...capabilities, card: true, netbanking: true })
   await api.capabilities(signal)
   respond(unified)
@@ -312,7 +316,12 @@ it('opens all server-approved instruments together and verifies the same session
   await expect(api.start('card', signal)).rejects.toThrow()
   respond({ ...unified, allowedMethods: ['upi', 'card'] })
   await expect(api.check(session, signal)).rejects.toThrow()
-  respond({ ...captured, method: 'checkout', reference: unified.reference, allowedMethods: allowed })
+  respond({
+    ...captured,
+    method: 'checkout',
+    reference: unified.reference,
+    allowedMethods: allowed,
+  })
   expect(await api.check(session, signal, callback)).toBe('confirmed')
 })
 
@@ -320,8 +329,12 @@ it('rejects changed scope, unknown instruments and malformed unified receipt', a
   const { api, respond } = setup()
   respond({ ...capabilities, card: true })
   await api.capabilities(signal)
-  const unified = { ...start, method: 'checkout', allowedMethods: ['upi', 'card'],
-    reference: 'p2_3_' + 'a'.repeat(24) }
+  const unified = {
+    ...start,
+    method: 'checkout',
+    allowedMethods: ['upi', 'card'],
+    reference: 'p2_3_' + 'a'.repeat(24),
+  }
   for (const patch of [
     { allowedMethods: ['upi', 'wallet'] },
     { allowedMethods: ['upi'] },
@@ -334,6 +347,8 @@ it('rejects changed scope, unknown instruments and malformed unified receipt', a
   }
   respond(unified)
   const session = await api.start('checkout', signal)
-  expect(checkoutOptions(order, session, vi.fn(), vi.fn(), true).config.display.blocks.selected.instruments)
-    .toEqual([{ method: 'upi', flows: ['intent', 'qr'] }, { method: 'card' }])
+  expect(
+    checkoutOptions(order, session, vi.fn(), vi.fn(), true).config.display
+      .blocks.selected.instruments,
+  ).toEqual([{ method: 'upi', flows: ['intent', 'qr'] }, { method: 'card' }])
 })

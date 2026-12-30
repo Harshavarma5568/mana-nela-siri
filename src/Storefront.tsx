@@ -1,7 +1,21 @@
 import './oilJourney.css'
 import './clientBanner.css'
-import { useCallback, useContext, useEffect, useId, useRef, useState } from 'react'
-import { ArrowRight, ChevronLeft, ChevronRight, ImageOff, Pause, Play } from 'lucide-react'
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from 'react'
+import {
+  ArrowRight,
+  ChevronLeft,
+  ChevronRight,
+  ImageOff,
+  Pause,
+  Play,
+} from 'lucide-react'
 import { moveCarousel, type CarouselPosition } from './homeCarousel'
 import './homeCarousel.css'
 import type { CatalogueProduct } from './catalogue'
@@ -51,7 +65,15 @@ export function SocialLinks() {
   )
 }
 
-export function ProductImage({ src, alt, eager = false }: { src: string; alt: string; eager?: boolean }) {
+export function ProductImage({
+  src,
+  alt,
+  eager = false,
+}: {
+  src: string
+  alt: string
+  eager?: boolean
+}) {
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   if (!src || status === 'error')
     return (
@@ -141,7 +163,10 @@ function oilDisplayName(product: CatalogueProduct) {
 
 export function HomeOilCarousel({ items, inventory, onOpen }: GridProps) {
   const [position, setPosition] = useState<CarouselPosition>({
-    index: 0, previous: null, direction: 1, revision: 0,
+    index: 0,
+    previous: null,
+    direction: 1,
+    revision: 0,
   })
   const [playing, setPlaying] = useState(true)
   const [reduced, setReduced] = useState(true)
@@ -157,11 +182,15 @@ export function HomeOilCarousel({ items, inventory, onOpen }: GridProps) {
   const hasItems = count > 0
   const index = Math.min(position.index, Math.max(0, count - 1))
   const active = items[index]
-  const previous = position.previous === null ? undefined : items[position.previous]
+  const previous =
+    position.previous === null ? undefined : items[position.previous]
 
-  const move = useCallback((direction: 1 | -1, target?: number) => {
-    setPosition(current => moveCarousel(current, count, direction, target))
-  }, [count])
+  const move = useCallback(
+    (direction: 1 | -1, target?: number) => {
+      setPosition(current => moveCarousel(current, count, direction, target))
+    },
+    [count],
+  )
 
   useEffect(() => {
     const media = window.matchMedia('(prefers-reduced-motion: reduce)')
@@ -172,8 +201,13 @@ export function HomeOilCarousel({ items, inventory, onOpen }: GridProps) {
     media.addEventListener('change', syncMotion)
     document.addEventListener('visibilitychange', syncVisibility)
     const element = region.current
-    const observer = typeof IntersectionObserver === 'undefined' ? null :
-      new IntersectionObserver(entries => setInView(!!entries[0]?.isIntersecting), { threshold: 0.25 })
+    const observer =
+      typeof IntersectionObserver === 'undefined'
+        ? null
+        : new IntersectionObserver(
+            entries => setInView(!!entries[0]?.isIntersecting),
+            { threshold: 0.25 },
+          )
     if (element && observer) observer.observe(element)
     else setInView(true)
     return () => {
@@ -183,7 +217,14 @@ export function HomeOilCarousel({ items, inventory, onOpen }: GridProps) {
     }
   }, [hasItems])
 
-  const auto = count > 1 && playing && !reduced && visible && inView && !hovered && !focused
+  const auto =
+    count > 1 &&
+    playing &&
+    !reduced &&
+    visible &&
+    inView &&
+    !hovered &&
+    !focused
   useEffect(() => {
     if (!auto) return
     const timer = window.setTimeout(() => move(1), 2800)
@@ -194,12 +235,17 @@ export function HomeOilCarousel({ items, inventory, onOpen }: GridProps) {
     if (position.previous === null) return
     const revision = position.revision
     const timer = window.setTimeout(() => {
-      setPosition(current => current.revision === revision ? { ...current, previous: null } : current)
+      setPosition(current =>
+        current.revision === revision
+          ? { ...current, previous: null }
+          : current,
+      )
     }, 670)
     return () => window.clearTimeout(timer)
   }, [position.previous, position.revision])
 
-  const nextImage = count > 1 ? items[(index + 1) % count]?.images[0]?.imageUrl : undefined
+  const nextImage =
+    count > 1 ? items[(index + 1) % count]?.images[0]?.imageUrl : undefined
   useEffect(() => {
     if (!inView || !nextImage) return
     const image = new Image()
@@ -209,24 +255,39 @@ export function HomeOilCarousel({ items, inventory, onOpen }: GridProps) {
   if (!active) return null
 
   function content(product: CatalogueProduct, current = false) {
-    const first = inventory ? product.variants[0] : product.variants.find(v => v.available !== false)
+    const first = inventory
+      ? product.variants[0]
+      : product.variants.find(v => v.available !== false)
     const image = product.images[0]?.imageUrl ?? ''
     return (
       <>
         <span className="mns-oil-portrait">
           <ProductImage key={image} src={image} alt="" eager />
         </span>
-        <span className="mns-oil-copy"><span className="mns-oil-kicker">MANA NELA SIRI</span>
+        <span className="mns-oil-copy">
+          <span className="mns-oil-kicker">MANA NELA SIRI</span>
           <strong className="mns-oil-name">{oilDisplayName(product)}</strong>
           <span className="mns-oil-price" id={current ? priceId : undefined}>
             {first ? (
               <>
-                <b>{formatINR(inventory ? inventory[first.id].pricePaise : first.pricePaise)}</b>
-                {' / '}{first.packLabel}{inventory && ' demo'}
+                <b>
+                  {formatINR(
+                    inventory
+                      ? inventory[first.id].pricePaise
+                      : first.pricePaise,
+                  )}
+                </b>
+                {' / '}
+                {first.packLabel}
+                {inventory && ' demo'}
               </>
-            ) : 'Unavailable'}
+            ) : (
+              'Unavailable'
+            )}
           </span>
-          <span className="mns-oil-cta">View product <ArrowRight size={18} aria-hidden="true" /></span>
+          <span className="mns-oil-cta">
+            View product <ArrowRight size={18} aria-hidden="true" />
+          </span>
         </span>
       </>
     )
@@ -239,41 +300,69 @@ export function HomeOilCarousel({ items, inventory, onOpen }: GridProps) {
       role="region"
       aria-roledescription="carousel"
       aria-label="Our oils carousel"
-      data-active-product={active.id} data-autoplay={auto}
-      onPointerEnter={event => { if (event.pointerType === 'mouse') setHovered(true) }}
+      data-active-product={active.id}
+      data-autoplay={auto}
+      onPointerEnter={event => {
+        if (event.pointerType === 'mouse') setHovered(true)
+      }}
       onPointerLeave={() => setHovered(false)}
       onFocusCapture={event => {
-        if (!(event.target as HTMLElement).closest('.mns-oil-play')) setFocused(true)
+        if (!(event.target as HTMLElement).closest('.mns-oil-play'))
+          setFocused(true)
       }}
       onBlurCapture={event => {
-        if (!event.currentTarget.contains(event.relatedTarget) ||
-            (event.relatedTarget instanceof HTMLElement && event.relatedTarget.closest('.mns-oil-play')))
+        if (
+          !event.currentTarget.contains(event.relatedTarget) ||
+          (event.relatedTarget instanceof HTMLElement &&
+            event.relatedTarget.closest('.mns-oil-play'))
+        )
           setFocused(false)
       }}
     >
       <div
         className="mns-oil-stage"
         onPointerMove={event => {
-          if (event.pointerType !== 'mouse' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+          if (
+            event.pointerType !== 'mouse' ||
+            window.matchMedia('(prefers-reduced-motion: reduce)').matches
+          )
+            return
           const el = event.currentTarget
           const rect = el.getBoundingClientRect()
           if (!rect.width || !rect.height) return
-          const x = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width))
-          const y = Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height))
+          const x = Math.max(
+            0,
+            Math.min(1, (event.clientX - rect.left) / rect.width),
+          )
+          const y = Math.max(
+            0,
+            Math.min(1, (event.clientY - rect.top) / rect.height),
+          )
           el.style.setProperty('--mns-hover-x', `${x * 100}%`)
           el.style.setProperty('--mns-hover-y', `${y * 100}%`)
           el.style.setProperty('--mns-tilt-x', `${(0.5 - y) * 5}deg`)
           el.style.setProperty('--mns-tilt-y', `${(x - 0.5) * 7}deg`)
         }}
         onPointerLeave={event => {
-          for (const name of ['--mns-hover-x', '--mns-hover-y', '--mns-tilt-x', '--mns-tilt-y']) event.currentTarget.style.removeProperty(name)
+          for (const name of [
+            '--mns-hover-x',
+            '--mns-hover-y',
+            '--mns-tilt-x',
+            '--mns-tilt-y',
+          ])
+            event.currentTarget.style.removeProperty(name)
         }}
         data-direction={position.direction === 1 ? 'next' : 'previous'}
         onTouchStart={event => {
           const point = event.touches[0]
-          touch.current = event.touches.length === 1 ? { x: point.clientX, y: point.clientY } : null
+          touch.current =
+            event.touches.length === 1
+              ? { x: point.clientX, y: point.clientY }
+              : null
         }}
-        onTouchCancel={() => { touch.current = null }}
+        onTouchCancel={() => {
+          touch.current = null
+        }}
         onTouchEnd={event => {
           const start = touch.current
           touch.current = null
@@ -288,40 +377,76 @@ export function HomeOilCarousel({ items, inventory, onOpen }: GridProps) {
         }}
       >
         {!reduced && previous && previous.id !== active.id && (
-          <div key={'out-' + position.revision} className="mns-oil-slide mns-oil-out" aria-hidden="true">
+          <div
+            key={'out-' + position.revision}
+            className="mns-oil-slide mns-oil-out"
+            aria-hidden="true"
+          >
             {content(previous)}
           </div>
         )}
         <button
           key={active.id + '-' + position.revision}
           type="button"
-          className={'mns-oil-slide mns-oil-current' + (position.revision && !reduced ? ' mns-oil-in' : '')}
+          className={
+            'mns-oil-slide mns-oil-current' +
+            (position.revision && !reduced ? ' mns-oil-in' : '')
+          }
           aria-label={'View ' + oilDisplayName(active)}
           aria-describedby={priceId}
-          onClick={() => { if (Date.now() >= suppressClick.current) onOpen(active.id) }}
+          onClick={() => {
+            if (Date.now() >= suppressClick.current) onOpen(active.id)
+          }}
         >
           {content(active, true)}
         </button>
       </div>
       {count > 1 && (
-        <div className="mns-oil-controls"><span className="mns-oil-progress" aria-hidden="true"><span key={position.revision + "-" + auto} /></span>
-          <button type="button" className="mns-oil-arrow" aria-label="Previous oil" onClick={() => move(-1)}>
+        <div className="mns-oil-controls">
+          <span className="mns-oil-progress" aria-hidden="true">
+            <span key={position.revision + '-' + auto} />
+          </span>
+          <button
+            type="button"
+            className="mns-oil-arrow"
+            aria-label="Previous oil"
+            onClick={() => move(-1)}
+          >
             <ChevronLeft size={21} aria-hidden="true" />
           </button>
           <div className="mns-oil-dots" role="group" aria-label="Choose an oil">
             {items.map((product, i) => (
-              <button key={product.id} type="button" aria-label={'Show ' + oilDisplayName(product)}
+              <button
+                key={product.id}
+                type="button"
+                aria-label={'Show ' + oilDisplayName(product)}
                 aria-current={i === index ? 'true' : undefined}
-                onClick={() => move(i < index ? -1 : 1, i)}><span /></button>
+                onClick={() => move(i < index ? -1 : 1, i)}
+              >
+                <span />
+              </button>
             ))}
           </div>
-          <button type="button" className="mns-oil-arrow" aria-label="Next oil" onClick={() => move(1)}>
+          <button
+            type="button"
+            className="mns-oil-arrow"
+            aria-label="Next oil"
+            onClick={() => move(1)}
+          >
             <ChevronRight size={21} aria-hidden="true" />
           </button>
           {!reduced && (
-            <button type="button" className="mns-oil-play" aria-label={playing ? 'Pause carousel' : 'Play carousel'}
-              onClick={() => setPlaying(value => !value)}>
-              {playing ? <Pause size={16} aria-hidden="true" /> : <Play size={16} aria-hidden="true" />}
+            <button
+              type="button"
+              className="mns-oil-play"
+              aria-label={playing ? 'Pause carousel' : 'Play carousel'}
+              onClick={() => setPlaying(value => !value)}
+            >
+              {playing ? (
+                <Pause size={16} aria-hidden="true" />
+              ) : (
+                <Play size={16} aria-hidden="true" />
+              )}
             </button>
           )}
         </div>
@@ -395,10 +520,19 @@ export function Home({
           </div>
         </div>
       </section>
-      <section className="mns-client-banner" aria-label="Mana Nela Siri brand banner">
-        <img src={import.meta.env.BASE_URL + 'brand/mns-client-banner.webp'}
+      <section
+        className="mns-client-banner"
+        aria-label="Mana Nela Siri brand banner"
+      >
+        <img
+          src={import.meta.env.BASE_URL + 'brand/mns-client-banner.webp'}
           alt="Mana Nela Siri Organic Oils promotional banner: traditional oil extraction, Pure by Nature, Healthy by Choice."
-          width={1672} height={941} loading="eager" fetchPriority="high" decoding="async" />
+          width={1672}
+          height={941}
+          loading="eager"
+          fetchPriority="high"
+          decoding="async"
+        />
       </section>
       <section className="discovery">
         <div className="section-heading">
@@ -409,10 +543,18 @@ export function Home({
         </div>
         <HomeOilCarousel items={items} inventory={inventory} onOpen={onOpen} />
       </section>
-      <section className="mns-oil-journey" aria-label="The journey of every drop">
-        <img src={import.meta.env.BASE_URL + 'brand/mns-oil-journey.webp'}
+      <section
+        className="mns-oil-journey"
+        aria-label="The journey of every drop"
+      >
+        <img
+          src={import.meta.env.BASE_URL + 'brand/mns-oil-journey.webp'}
           alt="Illustrated oil journey: from nature and selected seeds through traditional Yedu Ganuga extraction to tin packaging."
-          width={2172} height={724} loading="lazy" decoding="async" />
+          width={2172}
+          height={724}
+          loading="lazy"
+          decoding="async"
+        />
       </section>
       <section id="heritage" className="heritage" tabIndex={-1}>
         <img

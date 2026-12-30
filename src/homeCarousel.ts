@@ -16,5 +16,10 @@ export function moveCarousel(
   const next = target ?? (index + direction + count) % count
   if (!Number.isInteger(next) || next < 0 || next >= count || next === index)
     return current
-  return { index: next, previous: index, direction, revision: current.revision + 1 }
+  return {
+    index: next,
+    previous: index,
+    direction,
+    revision: current.revision + 1,
+  }
 }

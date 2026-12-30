@@ -105,8 +105,8 @@ function OrderCard({
           <h3>Store updates</h3>
           <ol>
             <li>
-              {new Date(result.confirmedAt).toLocaleDateString('en-IN')} ·
-              Order Confirmed
+              {new Date(result.confirmedAt).toLocaleDateString('en-IN')} · Order
+              Confirmed
             </li>
             {result.history
               .filter(e =>

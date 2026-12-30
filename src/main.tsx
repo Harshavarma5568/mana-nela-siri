@@ -67,8 +67,11 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
     {isOwner ? (
       <OwnerRoute />
     ) : isShared ? (
-      config.mode === 'api' ? <SharedCheckout origin={config.origin} token={sharedToken} /> :
+      config.mode === 'api' ? (
+        <SharedCheckout origin={config.origin} token={sharedToken} />
+      ) : (
         <p role="alert">Payment unavailable.</p>
+      )
     ) : (
       <>
         {config.mode === 'demo' ? (

@@ -16,13 +16,18 @@ export type LiveSession =
   | (Session<'checkout'> & { keyId: string; allowedMethods: LiveMethod[] })
 
 function sameMethods(value: unknown, expected: readonly LiveMethod[]) {
-  return Array.isArray(value) && value.length === expected.length &&
+  return (
+    Array.isArray(value) &&
+    value.length === expected.length &&
     expected.every((method, index) => value[index] === method)
+  )
 }
 
 function checkoutReference(allowed: readonly LiveMethod[]) {
-  const mask = supported.reduce((sum, method, index) =>
-    sum + (allowed.includes(method) ? 2 ** index : 0), 0)
+  const mask = supported.reduce(
+    (sum, method, index) => sum + (allowed.includes(method) ? 2 ** index : 0),
+    0,
+  )
   return new RegExp('^p2_' + mask + '_[a-f0-9]{24}$')
 }
 function invalid(): never {
@@ -48,7 +53,8 @@ export function livePayment(origin: string, order: Reservation) {
   )
     return invalid()
   const { orderId, paymentToken: token, paymentTokenExpiresAt: end } = order
-  let attempt: { method: LiveMode; key: string; allowed: LiveMethod[] } | undefined
+  let attempt:
+    { method: LiveMode; key: string; allowed: LiveMethod[] } | undefined
   async function call(path: string, signal: AbortSignal, body?: object) {
     if (
       !token ||
@@ -115,8 +121,12 @@ export function livePayment(origin: string, order: Reservation) {
     },
     async start(method: LiveMode, signal: AbortSignal): Promise<LiveSession> {
       const allowed = method === 'checkout' ? [...enabled] : [method]
-      if (!allowed.length || allowed.some(value => !enabled.includes(value)) ||
-          (attempt && (attempt.method !== method || !sameMethods(allowed, attempt.allowed))))
+      if (
+        !allowed.length ||
+        allowed.some(value => !enabled.includes(value)) ||
+        (attempt &&
+          (attempt.method !== method || !sameMethods(allowed, attempt.allowed)))
+      )
         return invalid()
       attempt ??= { method, key: crypto.randomUUID(), allowed }
       let keyId = ''
@@ -130,9 +140,12 @@ export function livePayment(origin: string, order: Reservation) {
               !matches(data.gatewayOrderId, /^order_[A-Za-z0-9]{1,120}$/) ||
               !matches(
                 data.reference,
-                method === 'checkout' ? checkoutReference(allowed) : new RegExp('^p1_' + method + '_[a-f0-9]{24}$'),
+                method === 'checkout'
+                  ? checkoutReference(allowed)
+                  : new RegExp('^p1_' + method + '_[a-f0-9]{24}$'),
               ) ||
-              (method === 'checkout' && !sameMethods(data.allowedMethods, allowed)) ||
+              (method === 'checkout' &&
+                !sameMethods(data.allowedMethods, allowed)) ||
               timestamp(data.expiresAt) !== order.expiresAt
             )
               return invalid()
@@ -154,8 +167,14 @@ export function livePayment(origin: string, order: Reservation) {
     async share(session: LiveSession, signal: AbortSignal) {
       if (session.method !== 'checkout' || Date.now() >= session.until)
         throw new PaymentIssue('expired')
-      const { data } = await call('share', signal, { orderId, gatewayOrderId: session.gatewayOrderId })
-      if (!matches(data.token, shareTokenPattern) || timestamp(data.expiresAt) !== session.expiresAt)
+      const { data } = await call('share', signal, {
+        orderId,
+        gatewayOrderId: session.gatewayOrderId,
+      })
+      if (
+        !matches(data.token, shareTokenPattern) ||
+        timestamp(data.expiresAt) !== session.expiresAt
+      )
         return invalid()
       return data.token
     },
@@ -187,7 +206,8 @@ export function livePayment(origin: string, order: Reservation) {
         serverTime < session.serverTime ||
         data.reference !== session.reference ||
         data.method !== session.method ||
-        (session.method === 'checkout' && !sameMethods(data.allowedMethods, session.allowedMethods)) ||
+        (session.method === 'checkout' &&
+          !sameMethods(data.allowedMethods, session.allowedMethods)) ||
         data.gatewayOrderId !== gatewayOrderId ||
         timestamp(data.expiresAt) !== session.expiresAt
       )
