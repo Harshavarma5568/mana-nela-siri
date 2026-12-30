@@ -369,7 +369,7 @@ export function ApiStore({ origin }: { origin: string }) {
               className="mns-owner-login"
               href={import.meta.env.BASE_URL + 'admin'}
             >
-              Owner login
+              <span role="img" aria-label="Owner login">&#x1FA94;</span>
             </a>
             <SocialLinks />
           </footer>
