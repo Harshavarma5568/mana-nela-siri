@@ -3,11 +3,19 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import test, { mock } from "node:test";
 import express from "express";
-import { feePaise } from "../../services/shipping-policy.js";
+import { indexOffices } from "../../services/postal-directory.js";
+import { customerFee, feePaise } from "../../services/shipping-policy.js";
+test("free freight uses strict paise boundary and configured service", () => {
+  for (const value of [99900,100000,100001,100100]) {
+    assert.equal(customerFee(value,"standard",3100),value > 100000 ? 0 : 3100);
+    assert.equal(customerFee(value,"express",4900),4900);
+    assert.equal(customerFee(value,"standard",3100,[]),3100);
+  }
+});
 
 const rule = { eligibility: "packedUnitsActualWeightOnly", maxGrams: 7000, additionalKg: "ceil" } as const;
 const policy = {
-  verifiedTable: "contract-reference-v1", version: "test", ttlSeconds: 60,
+  verifiedTable: "contract-reference-v1", version: "integration-test-v1", ttlSeconds: 60,
   gst: "finalPricesNoAddedTax",
   destinations: { "123456": { zone: "local", standard: rule, express: rule } },
 };
@@ -36,8 +44,21 @@ test("contract slabs on both sides of every boundary across four zones", () => {
 });
 
 test("guest quote, review and atomic reservation with isolated Prisma", async t => {
+  const localFixture = {
+    NODE_ENV: "development", MNS_LOCAL_ONLY: "true", RAZORPAY_KEY_ID: "rzp_test_GstFixture",
+    RAZORPAY_KEY_SECRET: "fixture-not-a-real-key",
+    DATABASE_URL: "postgresql://fixture:fixture@127.0.0.1:5435/mns_integration",
+  };
+  const savedEnv = Object.fromEntries(Object.keys(localFixture).map(key => [key, process.env[key]]));
+  Object.assign(process.env, localFixture);
+  t.after(() => {
+    for (const [key, value] of Object.entries(savedEnv)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
   const variant = { unitShippingWeightGrams: null as number | null, stockQuantity: 3,
-    unitWidthMm: 10, product: { name: "Test", catalogueVersion: 0 }, sku: "TEST", packLabel: "Test", pricePaise: 123 };
+    unitWidthMm: 10, product: { name: "Test", catalogueVersion: 0, categoryId: "oils" }, sku: "TEST", packLabel: "Test", pricePaise: 123 };
   const quotes = new Map<string, any>();
   let state = { order: null as any, holds: [] as any[], movements: 0 };
   let conflict = false, published = true;
@@ -48,7 +69,7 @@ test("guest quote, review and atomic reservation with isolated Prisma", async t 
       try { return await fn(db); }
       catch (e) { state = before; throw e; }
     },
-    shippingPincode: { findUnique: ({where}: any) => ({...where, isServiceable: true}) },
+    shippingPincode: { findUnique: ({where}: any) => ({...where, city: "Test Town", state: "Test State", isServiceable: true}) },
     shippingQuote: {
       create: ({data}: any) => quotes.set(data.id, {...data, unavailableReason: null}),
       findUnique: ({where}: any) => {
@@ -66,6 +87,8 @@ test("guest quote, review and atomic reservation with isolated Prisma", async t 
     order: {
       create: ({data}: any) => {
         assert.equal(state.order, null);
+        assert.equal(data.shippingAddress1, "Garden cottage, Test road");
+        assert.equal(data.shippingAddress2, "Test Village");
         return state.order = { ...data, id: "order", items: data.items.create };
       },
       findUnique: ({where}: any) => state.order &&
@@ -115,9 +138,31 @@ test("guest quote, review and atomic reservation with isolated Prisma", async t 
   assert.equal(expressOption.serviceName, "Speed Post Parcel");
   assert.notEqual(standard.quoteId, expressOption.quoteId);
   assert.equal(standard.shippingFeePaise, 3100);
+  assert.equal(expressOption.shippingFeePaise, 3100);
   assert.ok(Date.parse(standard.expiresAt) > Date.parse(result.serverTime));
   const input = { ...cart, customerName: "Test User", customerMobile: "9000000000",
-    addressLine1: "Test road", shippingQuoteId: standard.quoteId, shippingServiceId: "standard" };
+    house: "Garden cottage", street: "Test road", locality: "Test Village",
+    city: result.city, state: result.state, shippingQuoteId: standard.quoteId, shippingServiceId: "standard" };
+  for (const change of [{customerName:"12"},{house:" "}, {street:" "}, {locality:" "}, {street:input.city},
+    {city:" "}, {state:" "}, {customerMobile:"5123456789"}, {pincode:"12345"}]) {
+    await post("/checkout/review", {...input, ...change}, 400);
+    await post("/checkout", {...input, ...change}, 400);
+  }
+  await post("/checkout/review", {...input, city:"Other Town"}, 409);
+  await post("/checkout/review", {...input, state:"Other State"}, 409);
+  const fast = await post("/checkout/review", {
+    ...input, shippingServiceId: "express", shippingQuoteId: expressOption.quoteId,
+  });
+  assert.equal(fast.data.shippingFeePaise, expressOption.shippingFeePaise);
+  assert.equal(fast.data.items[0].quantity, 2);
+  variant.pricePaise = 50001;
+  const free = (await quote()).options[0];
+  assert.equal(free.shippingFeePaise,0);
+  const freeReview = await post("/checkout/review",{...input,shippingQuoteId:free.quoteId});
+  assert.equal(freeReview.data.taxPaise,5000);
+  assert.equal(freeReview.data.totalPaise,105002);
+  variant.pricePaise = 123;
+  assert.equal(state.order, null);
   await post("/checkout", {...input, shippingFeePaise: 1}, 400);
   for (const change of [{shippingServiceId:"express"}, {shippingQuoteId:"fake"},
     {items:[{productVariantId:"b",quantity:2}]}, {items:[{productVariantId:"a",quantity:1}]}]) {
@@ -150,7 +195,13 @@ test("guest quote, review and atomic reservation with isolated Prisma", async t 
   assert.equal((await post("/checkout",input,409)).code,"PRICE");
   variant.pricePaise--;
   const review = (await post("/checkout/review",input)).data;
-  assert.equal(review.totalPaise,3346);
+  assert.equal(review.totalPaise,3358);
+  assert.equal(review.taxPaise,12);
+  assert.equal(review.productGstRateBps,500);
+  variant.product.categoryId = "unverified";
+  await post("/checkout/review",input,409);
+  variant.product.categoryId = "oils";
+  await post("/checkout", {...input, taxPaise: 0},400);
   assert.equal(review.shippingQuoteId,saved.id);
   assert.equal(state.order,null);
   conflict = true;
@@ -164,6 +215,8 @@ test("guest quote, review and atomic reservation with isolated Prisma", async t 
   assert.equal(created.shippingServiceId,"standard");
   assert.equal(created.status,"PENDING_PAYMENT");
   assert.equal(created.totalPaise,review.totalPaise);
+  assert.equal(created.taxPaise,12);
+  assert.equal(db.order.findUnique({where:{id:"order"}})?.taxPaise,12);
   published = false;
   variant.pricePaise++;
   const remaining = Date.parse(created.reservationExpiresAt) - Date.parse(created.serverTime);
@@ -173,4 +226,12 @@ test("guest quote, review and atomic reservation with isolated Prisma", async t 
   await post("/checkout",{...input, shippingQuoteId:expressOption.quoteId},409);
   assert.equal(state.holds.length,1);
   assert.equal(state.movements,1);
+});
+
+
+test("postal lookup preserves distinct offices without assigning a tariff", () => {
+  const row = { pincode: 123456, officename: "First", district: "District", statename: "State" };
+  const index = indexOffices([row, row, { ...row, officename: "Second" }]);
+  assert.deepEqual(index.get("123456")?.map(o => o.name), ["First", "Second"]);
+  assert.throws(() => indexOffices([{ ...row, pincode: "000000" }]));
 });

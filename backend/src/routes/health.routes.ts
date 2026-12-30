@@ -9,6 +9,7 @@ healthRouter.get("/live", (_req, res) => {
     success: true,
     service: "MANA NELA SIRI API",
     status: "alive",
+    checkoutContract: "structured-address-v1",
     timestamp: new Date().toISOString()
   });
 });

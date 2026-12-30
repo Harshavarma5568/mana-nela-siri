@@ -1,5 +1,6 @@
 ﻿// Node 22+. Fixed local targets only. No cookies, owner credentials or writes.
 import assert from 'node:assert/strict'
+import { checkPublicCatalogue } from '../scripts/catalogue-acceptance.mjs'
 
 const origin = 'http://127.0.0.1:5175'
 const root = origin + '/mana-nela-siri/'
@@ -58,21 +59,9 @@ await check('public settings', async () => {
   for (const field of ['address', 'business', 'policy', 'stock', 'csrfToken'])
     assert.ok(!Object.hasOwn(data, field))
 })
-await check('catalogue and first published detail', async () => {
-  const { success, data } = await get('products')
-  assert.equal(success, true)
-  assert.ok(Array.isArray(data))
-  if (!data.length) {
-    console.log('BLOCKED product detail (empty catalogue)')
-    failed = true
-    return
-  }
-  const { slug } = data[0]
-  assert.match(slug, /^[a-z0-9-]+$/)
-  const detail = await get('products/' + slug)
-  assert.equal(detail.data.slug, slug)
-  assert.ok(detail.data.variants.length)
-})
+await check('six published varieties and independent 1L details', () =>
+  checkPublicCatalogue(get),
+)
 for (const path of [
   'session',
   'orders',

@@ -1,4 +1,4 @@
-﻿import { stages } from '../guestOrder'
+﻿import { trackingSite } from '../guestOrder'
 import { formatINR } from '../currency'
 import { sequence, today } from './orders'
 import { record, text } from './validation'
@@ -83,7 +83,15 @@ function nextStage(row: Row, revision: unknown) {
   return sequence[history.length]
 }
 export function advance(row: Row, revision: unknown, form: FormData) {
-  const stage = nextStage(row, revision)
+  const initial = nextStage(row, revision)
+  const paired =
+    form.has('confirmedPair') &&
+    (initial === 'packing' || initial === 'in_transit')
+  const stage = paired
+    ? initial === 'packing'
+      ? 'ready_for_dispatch'
+      : 'delivered'
+    : initial
   if (!stage) return
   const date = form.get('date')
   return {
@@ -93,12 +101,16 @@ export function advance(row: Row, revision: unknown, form: FormData) {
       kind: 'advance',
       id: row.id,
       stage,
+      ...(paired ? { confirmedPair: true } : {}),
       date,
       note: form.get('note'),
       shipment:
         stage === 'dispatched'
           ? {
               number: form.get('number'),
+              ...(form.get('booking')
+                ? { bookingChargePaise: Number(form.get('booking')) }
+                : {}),
               grams: Number(form.get('grams')),
               date,
             }
@@ -123,7 +135,19 @@ export function Fulfil({
   revision: unknown
   save: Save
 }) {
-  const next = nextStage(row, revision)
+  const initial = nextStage(row, revision)
+  const next =
+    initial === 'packing'
+      ? 'ready_for_dispatch'
+      : initial === 'in_transit'
+        ? 'delivered'
+        : initial
+  const action =
+    next === 'ready_for_dispatch'
+      ? 'Mark as Packed'
+      : next === 'dispatched'
+        ? 'Confirm Dispatch'
+        : 'Mark as Delivered'
   if (!next) return null
   return (
     <form
@@ -133,7 +157,12 @@ export function Fulfil({
         if (body) save('operations', body)
       }}
     >
-      <h3>Mark {stages[next]}</h3>
+      <h3>{action}</h3>
+      {next === 'delivered' && (
+        <a href={trackingSite} target="_blank" rel="noreferrer">
+          Track Shipment
+        </a>
+      )}
       <label>
         Business date (IST)
         <input
@@ -169,6 +198,10 @@ export function Fulfil({
             />
           </label>
           <label>
+            India Post charge in paise (optional, ₹1 = 100 paise)
+            <input type="number" min="1" name="booking" />
+          </label>
+          <label>
             Confirm packed weight (g)
             <input type="number" required min="1" max="1000000" name="grams" />
           </label>
@@ -179,9 +212,12 @@ export function Fulfil({
         <input required name="note" maxLength={500} pattern="[^<>]+" />
       </label>
       <label>
-        <input type="checkbox" required /> I verified this event
+        <input type="checkbox" required name="confirmedPair" />{' '}
+        {next === 'delivered'
+          ? 'I confirmed transit and delivery with India Post or the recipient'
+          : 'I verified this event'}
       </label>
-      <button>Record {stages[next]}</button>
+      <button>{action}</button>
     </form>
   )
 }

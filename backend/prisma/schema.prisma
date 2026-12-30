@@ -61,6 +61,7 @@ enum RefundReconciliationStatus {
 
 enum NotificationChannel {
   WHATSAPP
+  ADMIN
 }
 
 enum NotificationStatus {
@@ -291,6 +292,7 @@ model FulfilmentEvent {
 }
 
 model Order {
+  guestAccessRevokedAt DateTime? @db.Timestamptz(3)
   fulfilmentEvents FulfilmentEvent[]
   id                  String      @id @default(cuid())
   orderNumber         String      @unique
@@ -509,6 +511,7 @@ model NoticeEvent {
 }
 
 model NotificationLog {
+  reads NoticeRead[]
   allocationId String? @unique
   allocation OrderPaymentAllocation? @relation(fields:[allocationId], references:[id], onDelete:Restrict)
   events NoticeEvent[]
@@ -536,7 +539,17 @@ model NotificationLog {
   @@index([status, createdAt])
 }
 
+model NoticeRead {
+  adminId String
+  noticeId String
+  readAt DateTime @default(now()) @db.Timestamptz(3)
+  owner AdminUser @relation(fields: [adminId], references: [id], onDelete: Cascade)
+  notice NotificationLog @relation(fields: [noticeId], references: [id], onDelete: Cascade)
+  @@id([adminId, noticeId])
+}
+
 model AdminUser {
+  noticeReads NoticeRead[]
   id           String    @id @default(cuid())
   name         String
   email        String    @unique

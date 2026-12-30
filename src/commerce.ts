@@ -11,6 +11,7 @@ export type ProductVariant = {
 }
 
 export type Product = {
+  category?: { id: string; name: string } | null
   id: string
   name: string
   slug: string

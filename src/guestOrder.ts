@@ -10,6 +10,14 @@ export const stages = {
   in_transit: 'In transit',
   delivered: 'Delivered',
 } as const
+export const customerStages = {
+  awaiting_packing: 'Order Confirmed',
+  packing: 'Order Confirmed',
+  ready_for_dispatch: 'Packed',
+  dispatched: 'Dispatched',
+  in_transit: 'Dispatched',
+  delivered: 'Delivered',
+}
 export type Stage = keyof typeof stages
 export const trackingSite = 'https://www.indiapost.gov.in/'
 export type Receipt = {

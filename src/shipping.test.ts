@@ -31,6 +31,8 @@ const unavailable = {
   unavailableReason: 'Unavailable',
 }
 const data = {
+  city: 'Test Town',
+  state: 'Test State',
   destination: request.pincode,
   serverTime: '2026-12-25T00:00:00Z',
   options: [standard, express],
@@ -55,6 +57,15 @@ it('accepts only six ASCII digits with a nonzero first digit', () => {
   ])
     expect(validPin(pin)).toBe(false)
 })
+it('accepts free shipping on available services', async () => {
+  const quote = await read({
+    options: [{ ...standard, shippingFeePaise: 0 }, express],
+  })
+  expect(quote.options[0]).toMatchObject({
+    available: true,
+    shippingFeePaise: 0,
+  })
+})
 it('uses server time and earliest expiry', async () => {
   expect(quoteLifetime(await read({}))).toBe(60000)
   expect(quoteLifetime(await read({ serverTime: standard.expiresAt }))).toBe(0)
@@ -77,6 +88,10 @@ it('accepts restricted or unavailable services without fees', async () => {
 })
 it.each([
   { destination: '123456' },
+  { city: ' ' },
+  { city: '123' },
+  { state: 'x' },
+  { state: null },
   { serverTime: 'bad' },
   { options: null },
   { options: [standard] },
@@ -88,7 +103,7 @@ it.each([
     { ...express, quoteId: 'q1' },
     { ...express, serviceName: 'Other' },
     { ...express, available: 'true' },
-    ...[0, -1, 1.3, Number.MAX_SAFE_INTEGER + 1, '100', null].map(
+    ...[-1, 1.3, Number.MAX_SAFE_INTEGER + 1, '100', null].map(
       shippingFeePaise => ({ ...express, shippingFeePaise }),
     ),
   ].map(option => ({ options: [standard, option] })),
@@ -139,4 +154,69 @@ it('posts a private quote request and rejects HTTP, malformed and aborted result
   } finally {
     vi.unstubAllGlobals()
   }
+})
+
+it('resolves legacy quotes only from a matching serviceable PIN', async () => {
+  const origin = 'https://fixture.invalid'
+  const source = apiQuote(origin)
+  const signal = new AbortController().signal
+  const cart = { ...request, pincode: '534101' }
+  const legacy = {
+    destination: cart.pincode,
+    serverTime: data.serverTime,
+    options: data.options,
+  }
+  const pin = {
+    pincode: cart.pincode,
+    serviceable: true,
+    city: data.city,
+    state: data.state,
+  }
+  const fetcher = vi.fn()
+  vi.stubGlobal('fetch', fetcher)
+  try {
+    for (const destination of [
+      pin,
+      { ...pin, pincode: request.pincode },
+      { ...pin, serviceable: false },
+      { ...pin, city: ' ' },
+    ]) {
+      fetcher
+        .mockResolvedValueOnce(Response.json({ success: true, data: legacy }))
+        .mockResolvedValueOnce(
+          Response.json({ success: true, data: destination }),
+        )
+      const quote = requestQuote(source, cart, signal)
+      if (destination === pin) {
+        expect(await quote).toEqual(await read({}))
+        expect(fetcher).toHaveBeenLastCalledWith(
+          new URL('/api/shipping/check/534101', origin),
+          expect.objectContaining({ signal, credentials: 'omit' }),
+        )
+      } else await expect(quote).rejects.toThrow()
+    }
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+it('distinguishes an unverified tariff from a missing PIN while listing offices', async () => {
+  const options = [
+    {
+      ...unavailable,
+      serviceId: 'standard',
+      serviceName: standard.serviceName,
+    },
+    unavailable,
+  ]
+  const quote = await read({
+    options,
+    reason: 'TARIFF_UNVERIFIED',
+    offices: [{ name: 'Test', district: 'Town', state: 'State' }],
+  })
+  expect(quote.message).toMatch(/not been verified/)
+  expect(quote.offices).toEqual(['Test, Town, State'])
+  expect((await read({ options, reason: 'PIN_NOT_LISTED' })).message).toMatch(
+    /not found/,
+  )
 })

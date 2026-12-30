@@ -1,3 +1,4 @@
+import { subscribeInbox } from "../../notifications/inbox-events.js";
 import { createHmac, randomBytes } from "node:crypto";
 import { once } from "node:events";
 import assert from "node:assert/strict";
@@ -251,10 +252,14 @@ test("failed and authorized attempts leave the original obligation retryable", a
   assert.equal(state.creates,1);
 });
 
-test("verification and webhook race share one capture, allocation and consumption", async () => {
+test("verification and webhook race share one capture, allocation and consumption", async t => {
+  let signals = 0;
+  const unsubscribe = subscribeInbox(() => { signals++; });
+  t.after(() => {unsubscribe();});
   await begin();
   await Promise.all([verify(),processRazorpayWebhookEvent("event")]);
   const replay = (await verify()).data;
+  assert.equal(signals,1);
   assert.equal(replay.paymentStatus,"CAPTURED");
   assert.equal(replay.orderStatus,"CONFIRMED");
   assert.equal(replay.gatewayPaymentId,"pay_1");
@@ -359,4 +364,114 @@ test("a locally recorded refund blocks allocation even when a later gateway page
   captures()[0].refunds.push({gatewayStatus:"PROCESSED",reconciliationStatus:"PENDING_REVIEW"});
   assert.equal((await verify()).data.reconciliationStatus,"REQUIRED");
   assert.equal(state.consumes,0);
+});
+
+// Unified Razorpay checkout keeps the gateway order unique and its scope immutable.
+for (const method of ["upi", "card", "netbanking"]) {
+  test("unified checkout accepts verified " + method + " and allocates once", async () => {
+    const request = { ...start, method: "checkout" };
+    const one = await call("initiate", request);
+    const two = await call("initiate", request);
+    assert.equal(one.data.reference, two.data.reference);
+    assert.match(one.data.reference, /^p2_7_[a-f0-9]{24}$/);
+    assert.deepEqual(one.data.allowedMethods, ["upi","card","netbanking"]);
+    assert.equal(state.creates, 1);
+    await call("initiate", start, 409);
+    state.gateway.method = method;
+    assert.equal((await verify()).data.paymentStatus, "CAPTURED");
+    assert.equal((await verify()).data.orderStatus, "CONFIRMED");
+    assert.equal(state.consumes, 1);
+    assert.equal(captures().length, 1);
+  });
+}
+
+test("unified checkout cannot expand after creation or accept disabled capture", async () => {
+  const previous = process.env.RAZORPAY_CHECKOUT_METHODS;
+  try {
+    process.env.RAZORPAY_CHECKOUT_METHODS = "card";
+    const request = { ...start, method: "checkout" };
+    const session = await call("initiate", request);
+    assert.match(session.data.reference, /^p2_2_[a-f0-9]{24}$/);
+    assert.deepEqual(session.data.allowedMethods, ["card"]);
+    process.env.RAZORPAY_CHECKOUT_METHODS = "upi,card,netbanking";
+    assert.equal((await call("initiate", request, 409)).code, "SESSION_CONFLICT");
+    state.gateway.method = "upi";
+    assert.equal((await verify()).data.reconciliationStatus, "REQUIRED");
+    assert.equal(state.consumes, 0);
+    assert.equal(captures().length, 1);
+  } finally {
+    if (previous === undefined) delete process.env.RAZORPAY_CHECKOUT_METHODS;
+    else process.env.RAZORPAY_CHECKOUT_METHODS = previous;
+  }
+});
+
+test("unified checkout blocks unapproved EMI and keeps capture for reconciliation", async () => {
+  await call("initiate", { ...start, method: "checkout" });
+  state.gateway.method = "emi";
+  assert.equal((await verify()).data.reconciliationStatus, "REQUIRED");
+  assert.equal(captures().length, 1);
+  assert.equal(state.consumes, 0);
+});
+
+test("free shipping with authoritative total is payable and verifies", async () => {
+  state.order.shippingFeePaise = 0;
+  state.order.subtotalPaise = state.order.totalPaise;
+  const session = await call("initiate", { ...start, method: "checkout" });
+  assert.equal(session.data.amountPaise, state.order.totalPaise);
+  assert.equal((await verify()).data.paymentStatus, "CAPTURED");
+  assert.equal(state.consumes, 1);
+});
+
+test("negative shipping remains invalid", async () => {
+  state.order.shippingFeePaise = -1;
+  state.order.subtotalPaise = state.order.totalPaise + 1;
+  await call("initiate", { ...start, method: "checkout" }, 409);
+  assert.equal(state.creates, 0);
+});
+
+
+test("shared checkout is payment-only, reuses one order and verifies one allocation", async () => {
+  // A tax-exclusive merchandise subtotal plus 5% GST and delivery.
+  state.order.subtotalPaise = 9524;
+  state.order.taxPaise = 476;
+  assert.equal(state.order.subtotalPaise + state.order.taxPaise + state.order.shippingFeePaise,12345);
+  const started = await call("initiate", {...start, method:"checkout"});
+  const sent = await call("share", lookup);
+  const share = sent.data.token;
+  assert.match(share, /^sp1\./);
+  assert.equal(sent.data.expiresAt, started.data.expiresAt);
+  assert.equal((await call("share", lookup)).data.token, share);
+  await call("share", lookup, 403, share);
+  await call("status", lookup, 403, share);
+  await call("initiate", {...start, method:"checkout"}, 403, share);
+  await call("shared/status", {token:share.slice(0,-1) + (share.endsWith("A") ? "B" : "A")}, 403);
+  const {data:view} = await call("shared/status", {token:share});
+  assert.equal(view.status, "ready");
+  assert.deepEqual(Object.keys(view).sort(), ["allowedMethods","amountPaise","currency","gatewayOrderId","keyId","remainingMs","status"].sort());
+  assert.equal(view.amountPaise, started.data.amountPaise);
+  assert.equal(view.gatewayOrderId, started.data.gatewayOrderId);
+  assert.deepEqual(view.allowedMethods, ["upi","card","netbanking"]);
+  assert.equal(state.creates,1);
+  const {orderId: _order, ...signed} = callback();
+  await call("shared/verify", {token:share,...signed,razorpayOrderId:"order_other"},403);
+  assert.equal((await call("shared/verify", {token:share,...signed})).data.status,"confirmed");
+  assert.equal((await call("shared/status", {token:share})).data.status,"confirmed");
+  assert.equal((await call("status",lookup)).data.paymentStatus,"CAPTURED");
+  assert.equal(state.creates,1);
+  assert.equal(state.consumes,1);
+  await call("share",lookup,409);
+});
+
+test("shared checkout cannot extend reservation or broaden configured methods", async () => {
+  await call("initiate", {...start,method:"checkout"});
+  const share = (await call("share",lookup)).data.token;
+  const original = process.env.RAZORPAY_CHECKOUT_METHODS;
+  try {
+    process.env.RAZORPAY_CHECKOUT_METHODS = "upi";
+    assert.equal((await call("shared/status",{token:share})).data.status,"unavailable");
+  } finally { process.env.RAZORPAY_CHECKOUT_METHODS = original; }
+  hold().expiresAt = new Date(Date.now() - 1);
+  await call("shared/status",{token:share},403);
+  await call("share",lookup,409);
+  assert.equal(state.creates,1);
 });

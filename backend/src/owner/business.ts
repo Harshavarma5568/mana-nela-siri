@@ -1,3 +1,4 @@
+import { inbox } from "./inbox.js";
 import { Router, type ErrorRequestHandler } from "express";
 import { NotificationStatus, type Prisma } from "@prisma/client";
 import { z } from "zod";
@@ -18,6 +19,7 @@ import {
 import { settings } from "./settings.js";
 
 export const business = Router();
+business.use(inbox);
 business.use(settings);
 business.use(finance);
 
@@ -180,14 +182,8 @@ export async function requeue(tx: Tx, input: z.infer<typeof retry>, actor: strin
     data: { adminId: actor, action: "NOTICE_RETRY", entityType: "NotificationLog", entityId: n.id },
   });
 }
-business.post("/notifications/retry", async (req, res) => {
-  const page = query.parse(req.query);
-  const input = retry.parse(req.body);
-  const data = await prisma.$transaction(async (tx) => {
-    await requeue(tx, input, res.locals.owner.ownerId);
-    return messages(tx, { ...page, status: undefined });
-  });
-  res.json({ status: 200, data });
+business.post("/notifications/retry", (_req, res) => {
+  res.status(410).json({status:410});
 });
 business.use(((e, _req, res, next) => {
   const code =

@@ -13,7 +13,11 @@ import { mockCheckout } from './checkoutMock'
 const request: CheckoutRequest = {
   customerName: 'Test Guest',
   customerMobile: '6999999999',
-  addressLine1: 'Test Street',
+  house: '12',
+  street: 'Test Street',
+  locality: 'Test Village',
+  city: 'Test Town',
+  state: 'Test State',
   pincode: '500070',
   items: [{ productVariantId: 'v', quantity: 2 }],
   shippingQuoteId: 'mock-standard',
@@ -65,13 +69,27 @@ it('validates guest fields and accepts Indian scripts', () => {
         ...request,
         customerName: 'A',
         customerMobile: '0123456789',
-        addressLine1: '    x',
+        house: '    ',
+        street: request.city,
         landmark: 'x'.repeat(121),
-        addressLine2: 'x'.repeat(201),
+        locality: 'x'.repeat(201),
       }),
     ),
-  ).toHaveLength(5)
+  ).toHaveLength(6)
 })
+it.each(['5000000000', '900000000', '90000000000', '90000 0000'])(
+  'rejects invalid mobile %s',
+  customerMobile =>
+    expect(
+      guestErrors({ ...request, customerMobile }).customerMobile,
+    ).toBeTruthy(),
+)
+it.each(['house', 'street', 'locality', 'city', 'state'] as const)(
+  'requires %s',
+  field => {
+    expect(guestErrors({ ...request, [field]: '   ' })[field]).toBeTruthy()
+  },
+)
 it.each([
   { currency: 'USD' },
   { shippingFeePaise: 0 },
@@ -88,6 +106,16 @@ it.each([
   { items: [{ ...item, unitPricePaise: 124 }] },
 ])('rejects invalid or changed review %#', async patch => {
   await expect(review(patch)).rejects.toThrow()
+})
+it('accepts zero shipping when the selected quote and total agree', async () => {
+  const result = await checkout(
+    source({ shippingFeePaise: 0, totalPaise: 247 }),
+    request,
+    { ...context, choice: { ...context.choice, shippingFeePaise: 0 } },
+    { kind: 'review' },
+    signal,
+  )
+  expect(result.review.totalPaise).toBe(247)
 })
 it('checks server hold bounds and accepts shorter pending replays', async () => {
   const action = {
@@ -271,4 +299,32 @@ it('posts review without a key and recovers the same reservation after quote exp
   } finally {
     vi.unstubAllGlobals()
   }
+})
+
+it('identifies a legacy address contract without exposing server details', async () => {
+  const legacy = async () => ({
+    status: 400,
+    body: {
+      success: false,
+      errors: [{ field: 'addressLine1', message: 'private' }],
+    },
+  })
+  await expect(
+    checkout(legacy, request, context, { kind: 'review' }, signal),
+  ).rejects.toThrow(/API needs an update/)
+})
+
+it('validates the server GST amount and preserves the reviewed rate on reservation', async () => {
+  const patch = { productGstRateBps: 500, taxPaise: 12, totalPaise: 1492 }
+  const checked = (await review(patch)).review
+  expect(checked.productGstRateBps).toBe(500)
+  await expect(review({ ...patch, taxPaise: 11, totalPaise: 1491 })).rejects.toThrow()
+  const reserved = await checkout(
+    source({ taxPaise: 12, totalPaise: 1492, orderNumber: 'TEST',
+      orderId: 'id', status: 'PENDING_PAYMENT',
+      reservationExpiresAt: '2026-12-25T00:05:00Z' }),
+    request, context, { kind: 'reserve', key: 'gst', review: checked }, signal,
+  )
+  expect(reserved.reservation?.amountPaise).toBe(1492)
+  expect(reserved.review.productGstRateBps).toBe(500)
 })

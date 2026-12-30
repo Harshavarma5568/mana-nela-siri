@@ -10,16 +10,22 @@ import {
 
 const router = Router();
 
+const place = z.string().trim().min(2).max(100).regex(/\p{L}/u);
 const checkoutSchema = z.object({
-  customerName: z.string().trim().min(2).max(100),
+  customerName: z.string().trim().min(2).max(100).regex(/^\p{L}[\p{L}\p{M} .'\u2019-]*$/u),
   customerMobile: z.string().regex(/^[6-9][0-9]{9}$/, "Enter a valid 10-digit Indian mobile number."),
-  addressLine1: z.string().trim().min(5).max(200),
-  addressLine2: z.string().trim().max(200).optional(),
+  house: z.string().trim().max(98).regex(/\p{N}|\p{L}.*\p{L}/u),
+  street: place,
+  locality: place,
+  city: place,
+  state: place,
   landmark: z.string().trim().max(120).optional(),
   ...cartSchema.shape,
   shippingQuoteId: z.string().min(1).max(128),
   shippingServiceId: z.enum(["standard", "express"]),
-}).strict();
+}).strict().refine(data => data.street.toLowerCase() !== data.city.toLowerCase(), {
+  path: ["street"], message: "Enter the street, road or building, beyond the town name.",
+});
 
 router.post(["/", "/review"], async (req, res, next) => {
   res.set("Cache-Control", "no-store");

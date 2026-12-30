@@ -10,6 +10,7 @@ const variant = {
   pricePaise: 123, compareAtPricePaise: null,
 };
 const item = {
+  category: { id: "category", name: "Fixture category" },
   id: "fixture", name: "Fixture", slug: "test-oil", description: null, sortOrder: 0,
   images: [{ id: "image", imageUrl: "/photo", altText: null, sortOrder: 0 }],
   variants: [variant],
@@ -17,6 +18,7 @@ const item = {
 
 // Assert what Prisma is asked to filter, project and order independently of its result.
 const select = {
+  category: { select: { id: true, name: true } },
   id: true, name: true, slug: true, description: true, sortOrder: true,
   images: {
     orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
@@ -65,7 +67,7 @@ async function check(path: string, rows: unknown, status: number, body: unknown)
 test("list selects active rows in stable order and keeps zero-stock packs", async () => {
   await check("", [item], 200, { success: true, data: [item] });
   assert.deepEqual(queries, [{
-    where: { isActive: true },
+    where: { isActive: true, status: "Published", category: { visible: true, archived: false } },
     orderBy: [{ sortOrder: "asc" }, { name: "asc" }, { id: "asc" }],
     select,
   }]);
@@ -73,7 +75,7 @@ test("list selects active rows in stable order and keeps zero-stock packs", asyn
 
 test("detail uses the same projection and exact active slug", async () => {
   await check("/test-oil", item, 200, { success: true, data: item });
-  assert.deepEqual(queries, [{ where: { slug: item.slug, isActive: true }, select }]);
+  assert.deepEqual(queries, [{ where: { slug: item.slug, isActive: true, status: "Published", category: { visible: true, archived: false } }, select }]);
 });
 
 test("empty catalogue and products without images or active packs are valid", async () => {
@@ -84,7 +86,7 @@ test("empty catalogue and products without images or active packs are valid", as
 
 test("unknown or inactive slug returns 404", async () => {
   await check("/missing", null, 404, { success: false, message: "Product not found." });
-  assert.deepEqual(queries, [{ where: { slug: "missing", isActive: true }, select }]);
+  assert.deepEqual(queries, [{ where: { slug: "missing", isActive: true, status: "Published", category: { visible: true, archived: false } }, select }]);
 });
 
 test("invalid slugs never reach Prisma", async () => {

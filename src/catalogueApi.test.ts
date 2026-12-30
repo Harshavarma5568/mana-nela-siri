@@ -159,3 +159,14 @@ it('preserves backend and external HTTP image resolution', async () => {
     '',
   ])
 })
+
+it('retains published categories and rejects malformed labels', async () => {
+  const category = { id: 'a', name: 'Oils' }
+  respond({ success: true, data: [{ ...item, category }] })
+  expect((await read()).products[0].category).toEqual(category)
+  respond({
+    success: true,
+    data: [{ ...item, category: { ...category, name: '' } }],
+  })
+  await expect(read()).rejects.toThrow()
+})

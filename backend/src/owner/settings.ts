@@ -1,3 +1,4 @@
+import { defaultFreeServices, freeAbovePaise, shippingPolicy } from "../services/shipping-policy.js";
 import { z } from "zod";
 import { Router, type ErrorRequestHandler } from "express";
 import { prisma } from "../config/prisma.js";
@@ -66,7 +67,7 @@ const policies = {
   cod: false,
   emi: false,
   promotions: false,
-  freeShipping: false,
+  freeAbovePaise,
   dispatch: "India Post counter",
   services: ["standard", "express"],
   pickup: false,
@@ -77,7 +78,10 @@ const policies = {
 export function publish(value: unknown) {
   const { store, email, phone, instagram, youtube, title, description, homepage } =
     preferences.parse(value);
-  return { store, email, phone, instagram, youtube, title, description, homepage, policies };
+  const policy = shippingPolicy();
+  const freeServices = policy ? policy.freeServices ?? defaultFreeServices : [];
+  return { store, email, phone, instagram, youtube, title, description, homepage,
+    policies: { ...policies, freeShipping: freeServices.length > 0, freeServices } };
 }
 const where = { id: 1 };
 async function read() {

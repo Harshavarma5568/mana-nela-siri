@@ -3,8 +3,9 @@ import { useEffect, useState } from 'react'
 import { ArrowLeft, ArrowRight, Search, ShoppingBag } from 'lucide-react'
 import { Home, ProductGrid, ProductImage, SocialLinks } from './Storefront'
 import type { CatalogueProduct } from './catalogue'
-import { ProductUnavailable, readCatalogue } from './catalogueApi'
+import { ProductUnavailable, readCatalogue, readPublicCategories, type PublicCategory } from './catalogueApi'
 import { formatINR } from './currency'
+import { MyOrders } from './MyOrders'
 
 import { ApiBag } from './ApiBag'
 import { useApiCart, type ApiCart } from './useApiCart'
@@ -62,6 +63,11 @@ function ProductDetail({
             Oil collection
           </span>
           <h1>{product.name}</h1>
+          <p>
+            Packed with care in Tins – No Plastic Bottles! Bottle images are
+            demos. Tin photographs await client approval.
+          </p>
+          <p>Free Shipping on Orders Above ₹1,000 on eligible services.</p>
           <p>{product.description}</p>
           <div className="product-rule" />
           {selected && (
@@ -87,7 +93,7 @@ function ProductDetail({
           <p className="detail-note" role="status">
             {!selected || selected.available === false
               ? 'Unavailable'
-              : 'Checkout unavailable.'}
+              : 'In stock'}
           </p>
           {selected && (
             <div className="mns-buy-row">
@@ -125,13 +131,23 @@ function CatalogueView({
 }) {
   const [result, setResult] = useState<Result>('loading')
   const [attempt, setAttempt] = useState(0)
+  const [category, setCategory] = useState('')
+  const [categories, setCategories] = useState<PublicCategory[]>([])
   const [query, setQuery] = useState('')
   useEffect(() => {
     const controller = new AbortController()
     const { signal } = controller
-    readCatalogue(origin, signal, detail)
-      .then(catalogue => {
-        if (!signal.aborted) setResult(catalogue.products)
+    Promise.all([
+      readCatalogue(origin, signal, detail),
+      collection && !detail && !bag
+        ? readPublicCategories(origin, signal)
+        : Promise.resolve([]),
+    ])
+      .then(([catalogue, visibleCategories]) => {
+        if (!signal.aborted) {
+          setCategories(visibleCategories)
+          setResult(catalogue.products)
+        }
       })
       .catch((error: unknown) => {
         if (!signal.aborted)
@@ -140,7 +156,7 @@ function CatalogueView({
           )
       })
     return () => controller.abort()
-  }, [origin, detail, attempt])
+  }, [origin, detail, attempt, collection, bag])
 
   if (result === 'loading')
     return (
@@ -158,7 +174,7 @@ function CatalogueView({
         shop={shop}
       />
     )
-  if (typeof result === 'string' || !result.length)
+  if (typeof result === 'string' || (!result.length && (!collection || detail)))
     return (
       <div className="mns-empty" role="status">
         <h1>
@@ -195,28 +211,57 @@ function CatalogueView({
     if (product) window.location.assign('?product=' + product.slug)
   }
   if (!collection) return <Home items={result} onOpen={onOpen} shop={shop} />
-  const filtered = result.filter(p =>
-    p.name.toLowerCase().includes(query.trim().toLowerCase()),
+  const activeCategory =
+    categories.find(c => c.id === category) ?? categories[0]
+  const activeCategoryId = activeCategory?.id
+  const filtered = result.filter(
+    p =>
+      (p.category?.id === activeCategoryId && !!activeCategoryId) &&
+      p.name.toLowerCase().includes(query.trim().toLowerCase()),
   )
   return (
     <section className="collection-screen">
       <div className="showroom-heading">
-        <h1>Our oils</h1>
+        <h1>Our collection</h1>
       </div>
       <label className="mns-search">
         <Search size={18} />
         <input
-          aria-label="Search oils"
+          aria-label="Search products"
           value={query}
           onChange={e => setQuery(e.target.value)}
-          placeholder="Search oils..."
+          placeholder="Search products..."
         />
       </label>
+      {categories.length > 0 && (
+        <nav className="mns-category-tabs" aria-label="Product categories">
+          {categories.map(item => (
+            <button
+              key={item.id}
+              type="button"
+              className="mns-category-tab"
+              aria-pressed={activeCategoryId === item.id}
+              onClick={() => {
+                setCategory(item.id)
+                setQuery('')
+              }}
+            >
+              {item.name}
+            </button>
+          ))}
+        </nav>
+      )}
       <ProductGrid items={filtered} onOpen={onOpen} />
       {!filtered.length && (
         <div className="mns-empty" role="status">
-          No matching oils{' '}
-          <button className="text-button" onClick={() => setQuery('')}>
+          No products found in this category{' '}
+          <button
+            className="text-button"
+            onClick={() => {
+              setQuery('')
+
+            }}
+          >
             Clear search
           </button>
         </div>
@@ -260,6 +305,9 @@ export function ApiStore({ origin }: { origin: string }) {
             <nav className="desktop-nav" aria-label="Main">
               <button onClick={home}>Home</button>
               <button onClick={shop}>Shop oils</button>
+              <button onClick={() => window.location.assign('?orders')}>
+                My Orders
+              </button>
             </nav>
             <div className="header-actions">
               <button
@@ -287,17 +335,23 @@ export function ApiStore({ origin }: { origin: string }) {
           {settings === null && (
             <p role="status">Store information unavailable.</p>
           )}
-          {!bag && !detail && !collection && settings?.homepage && (
-            <p>{settings.homepage}</p>
+          {params.has('orders') ? (
+            <MyOrders origin={origin} />
+          ) : (
+            <>
+              {!bag && !detail && !collection && settings?.homepage && (
+                <p>{settings.homepage}</p>
+              )}
+              <CatalogueView
+                cart={cart}
+                bag={bag}
+                origin={origin}
+                detail={detail}
+                shop={shop}
+                collection={collection}
+              />
+            </>
           )}
-          <CatalogueView
-            cart={cart}
-            bag={bag}
-            origin={origin}
-            detail={detail}
-            shop={shop}
-            collection={collection}
-          />
           <footer className="bottom-bar">
             <span>
               &copy; {settings?.store ?? 'MANA NELA SIRI'}{' '}

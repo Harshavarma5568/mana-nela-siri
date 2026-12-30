@@ -1,12 +1,15 @@
-import { validPin, validMobile } from './delivery'
+import { validPin, validMobile, validPlace } from './delivery'
 import { maxLines, maxUnits } from './apiCart'
 import { timestamp, type QuoteRequest, type ShippingChoice } from './shipping'
 
 export type Guest = {
   customerName: string
   customerMobile: string
-  addressLine1: string
-  addressLine2?: string
+  house: string
+  street: string
+  locality: string
+  city: string
+  state: string
   landmark?: string
 }
 export function guestErrors(guest: Guest) {
@@ -20,15 +23,19 @@ export function guestErrors(guest: Guest) {
     errors.customerName = 'Enter a name of 2 to 100 characters using letters.'
   if (!validMobile(guest.customerMobile))
     errors.customerMobile = 'Enter 10 digits starting with 6 to 9.'
-  const address = guest.addressLine1.trim()
+  const house = guest.house.trim()
+  if (house.length > 98 || !/\p{N}|\p{L}.*\p{L}/u.test(house))
+    errors.house =
+      'Enter a door number or describe the home in up to 98 characters.'
+  for (const key of ['street', 'locality', 'city', 'state'] as const) {
+    if (!validPlace(guest[key]))
+      errors[key] = 'Enter 2 to 100 characters including letters.'
+  }
   if (
-    address.length < 5 ||
-    address.length > 200 ||
-    !/[\p{L}\p{N}]/u.test(address)
+    !errors.street &&
+    guest.street.trim().toLowerCase() === guest.city.trim().toLowerCase()
   )
-    errors.addressLine1 = 'Enter a complete address of 5 to 200 characters.'
-  if ((guest.addressLine2?.length ?? 0) > 200)
-    errors.addressLine2 = 'Use up to 200 characters.'
+    errors.street = 'Enter the street, road or building, beyond the town name.'
   if ((guest.landmark?.length ?? 0) > 120)
     errors.landmark = 'Use up to 120 characters.'
   return errors
@@ -53,6 +60,7 @@ export type CheckoutSource = (
   action: Action,
   signal: AbortSignal,
 ) => Promise<{ status: number; body: unknown }>
+export class ReviewError extends Error {}
 export class Conflict extends Error {}
 export const holdMs = 5 * 60 * 1000
 function invalid(): never {
@@ -116,7 +124,7 @@ function decodeReview(
     }
   })
   const subtotalPaise = amount(data.subtotalPaise)
-  const shippingFeePaise = amount(data.shippingFeePaise)
+  const shippingFeePaise = amount(data.shippingFeePaise, 0)
   const taxPaise = amount(data.taxPaise, 0)
   const totalPaise = amount(data.totalPaise)
   if (
@@ -126,7 +134,17 @@ function decodeReview(
     totalPaise !== subtotalPaise + shippingFeePaise + taxPaise
   )
     return invalid()
-  return { items, subtotalPaise, shippingFeePaise, taxPaise, totalPaise }
+  const productGstRateBps = data.productGstRateBps
+  if (
+    productGstRateBps !== undefined &&
+    (productGstRateBps !== 500 ||
+      taxPaise !== items.reduce((sum, line) => sum + Math.floor((line.lineTotalPaise + 10) / 20), 0))
+  )
+    return invalid()
+  return {
+    items, subtotalPaise, shippingFeePaise, taxPaise, totalPaise,
+    ...(productGstRateBps === 500 ? { productGstRateBps: 500 as const } : {}),
+  }
 }
 export type Review = ReturnType<typeof decodeReview>
 export async function checkout(
@@ -165,6 +183,28 @@ export async function checkout(
   signal.throwIfAborted()
   const { status, body } = await source(request, action, signal)
   signal.throwIfAborted()
+  // Only review is read-only. An uncertain reservation must retain its key.
+  if (
+    action.kind === 'review' &&
+    status === 400 &&
+    object(body) &&
+    body.success === false
+  ) {
+    const fields = Array.isArray(body.errors)
+      ? body.errors.map(issue => (object(issue) ? issue.field : null))
+      : []
+    if (fields.includes('addressLine1') || fields.includes('addressLine2'))
+      throw new ReviewError(
+        'The store API needs an update for detailed addresses. Please try again later.',
+      )
+    throw new ReviewError(
+      fields.includes('customerMobile')
+        ? 'Check your 10-digit mobile number.'
+        : 'Check the name, address and delivery PIN before reviewing again.',
+    )
+  }
+  if (action.kind === 'review' && status === 429)
+    throw new ReviewError('Too many requests. Wait before retrying checkout.')
   if (status === 409) {
     const code = object(body) ? body.code : null
     if (
@@ -204,7 +244,9 @@ export async function checkout(
   }
   if ((status !== 200 && status !== 201) || data.status !== 'PENDING_PAYMENT')
     return invalid()
-  if (review.totalPaise !== action.review.totalPaise)
+  if (review.totalPaise !== action.review.totalPaise ||
+      review.taxPaise !== action.review.taxPaise ||
+      review.subtotalPaise !== action.review.subtotalPaise)
     throw new Conflict('Total changed. Review your bag again.')
   const expiresAt = timestamp(data.reservationExpiresAt)
   const remaining = expiresAt - serverTime
@@ -228,7 +270,10 @@ export async function checkout(
       return invalid()
   }
   return {
-    review,
+    review: {
+      ...review,
+      ...(action.review.productGstRateBps === 500 ? { productGstRateBps: 500 as const } : {}),
+    },
     reservation: {
       orderId: text(data.orderId),
       orderNumber: text(data.orderNumber),

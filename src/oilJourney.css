@@ -1,0 +1,43 @@
+.store-theme .mns-oil-journey {
+  box-sizing: border-box;
+  width: calc(100% - 32px);
+  max-width: 1320px;
+  margin: clamp(24px, 5vw, 64px) auto;
+  padding: clamp(3px, .6vw, 8px);
+  border: 1px solid #b69a60;
+  border-radius: clamp(12px, 2vw, 26px);
+  background: linear-gradient(135deg, #fff5d8, #a88b50, #f7f2e7);
+  box-shadow: 0 16px 42px #34472b20;
+  overflow: hidden;
+}
+.store-theme .mns-oil-journey img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: clamp(8px, 1.5vw, 19px);
+}
+@keyframes mns-journey-reveal { from { opacity: .45; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .store-theme .mns-oil-journey { animation: mns-journey-reveal linear both; animation-timeline: view(); animation-range: entry 0% entry 85%; }
+  }
+}
+
+/* MNS Journey Traditional Divider */
+.store-theme .mns-oil-journey {
+  position: relative;
+  overflow: visible;
+}
+
+.store-theme .mns-oil-journey::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -22px;
+  height: 13px;
+  border-top: 1px solid #9e472a;
+  border-bottom: 1px solid #9e472a;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='11'%3E%3Cpath d='M0 6L6 1L12 6L6 10Z M14 6L18 3L22 6L18 9Z' fill='none' stroke='%239e472a'/%3E%3Ccircle cx='6' cy='6' r='1.6' fill='%239e472a'/%3E%3C/svg%3E") repeat-x center;
+  pointer-events: none;
+}

@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
-function signingKey() {
+export function signingKey() {
   const key = process.env.GUEST_PAYMENT_SECRET;
   return key && /^[a-f0-9]{64}$/i.test(key) ? Buffer.from(key, "hex") : null;
 }

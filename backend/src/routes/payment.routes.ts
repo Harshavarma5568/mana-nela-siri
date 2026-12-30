@@ -5,6 +5,7 @@ import { env } from "../config/env.js";
 import { razorpayConfigured } from "../config/razorpay.js";
 import { guestAccessConfigured, hasPaymentAccess } from "../services/payment-access.js";
 import { methods } from "../services/payment-session.js";
+import { issueShare, readShare } from "../services/payment-share.js";
 import { createRazorpayOrder, paymentStatus, PaymentError } from "../services/payment.service.js";
 import { verifyRazorpayPayment, PaymentVerificationError } from "../services/payment-verification.service.js";
 
@@ -37,7 +38,7 @@ router.use(rateLimit({
   windowMs: 60_000, limit: 90, standardHeaders: "draft-8", legacyHeaders: false,
   message: { success: false, code: "RATE_LIMITED" },
 }));
-router.use(["/initiate", "/verify"], rateLimit({
+router.use(["/initiate", "/verify", "/share", "/shared/verify"], rateLimit({
   windowMs: 60_000, limit: 15, standardHeaders: "draft-8", legacyHeaders: false,
   message: { success: false, code: "RATE_LIMITED" },
 }));
@@ -52,6 +53,85 @@ router.get("/capabilities", (_req, res) => {
   } });
 });
 
+// Share only a previously created unified order. The recipient credential is
+// domain-separated from guest access and cannot create another payment.
+router.post("/share", async (req, res) => {
+  const input = status.safeParse(req.body);
+  if (!input.success) { res.status(400).json({ success: false }); return; }
+  if (!configured()) { res.status(503).json({ success: false }); return; }
+  const { orderId, gatewayOrderId } = input.data;
+  if (!hasPaymentAccess(orderId, req.get("authorization"))) {
+    res.status(403).json({ success: false }); return;
+  }
+  try {
+    const session = await paymentStatus(orderId, gatewayOrderId);
+    if (session.method !== "checkout" || session.paymentStatus !== "PENDING" ||
+        session.orderStatus !== "PENDING_PAYMENT" || session.reconciliationStatus !== "CLEAR" ||
+        !session.allowedMethods?.length) throw Error("Share unavailable");
+    const expires = session.expiresAt.getTime();
+    const token = issueShare({ orderId, gatewayOrderId, expires });
+    res.json({ success: true, data: { token, expiresAt: session.expiresAt } });
+  } catch {
+    res.status(409).json({ success: false });
+  }
+});
+
+const sharedToken = z.string().regex(/^sp1\.[\w-]{1,512}\.[\w-]{43}$/);
+const sharedStatus = z.strictObject({ token: sharedToken });
+const sharedVerify = z.strictObject({
+  token: sharedToken,
+  razorpayPaymentId: z.string().regex(/^pay_[A-Za-z0-9]{1,120}$/),
+  razorpayOrderId: gatewayId,
+  razorpaySignature: z.string().regex(/^[a-f0-9]{64}$/i),
+});
+
+router.post(["/shared/status", "/shared/verify"], async (req, res) => {
+  const fail = (http: number) => { res.status(http).json({ success: false }); };
+  const callback = req.path.toLowerCase().replace(/\/$/, "") === "/shared/verify";
+  const parsed = (callback ? sharedVerify : sharedStatus).safeParse(req.body);
+  if (!parsed.success) return fail(400);
+  if (!configured()) return fail(503);
+  const scope = readShare(parsed.data.token, callback);
+  if (!scope) return fail(403);
+  try {
+    const before = await paymentStatus(scope.orderId, scope.gatewayOrderId);
+    if (before.method !== "checkout" || before.expiresAt.getTime() !== scope.expires)
+      return fail(403);
+    if (callback) {
+      const verified = sharedVerify.safeParse(req.body);
+      if (!verified.success) return fail(400);
+      const { razorpayOrderId, razorpayPaymentId, razorpaySignature } = verified.data;
+      if (razorpayOrderId !== scope.gatewayOrderId) return fail(403);
+      const result = await verifyRazorpayPayment({
+        orderId: scope.orderId, razorpayOrderId, razorpayPaymentId, razorpaySignature,
+      });
+      const after = await paymentStatus(scope.orderId, scope.gatewayOrderId);
+      res.json({ success: true, data: {
+        status: result.status === "ALLOCATED" && after.paymentStatus === "CAPTURED" &&
+          after.reconciliationStatus === "CLEAR" ? "confirmed" : "unavailable",
+      } });
+      return;
+    }
+    if (before.paymentStatus === "CAPTURED" && before.reconciliationStatus === "CLEAR") {
+      res.json({ success: true, data: { status: "confirmed" } }); return;
+    }
+    // No personal details, receipt, guest token or order access in this response.
+    const remainingMs = Math.min(scope.expires - Date.now(), scope.expires - before.serverTime.getTime());
+    if (remainingMs < 1000 || before.orderStatus !== "PENDING_PAYMENT" ||
+        before.paymentStatus !== "PENDING" || before.reconciliationStatus !== "CLEAR" ||
+        !before.allowedMethods?.length || before.allowedMethods.some(m => !enabledMethods().includes(m))) {
+      res.json({ success: true, data: { status: "unavailable" } }); return;
+    }
+    res.json({ success: true, data: {
+      status: "ready", amountPaise: before.amountPaise, currency: before.currency,
+      gatewayOrderId: scope.gatewayOrderId, allowedMethods: before.allowedMethods,
+      keyId: env.RAZORPAY_KEY_ID, remainingMs,
+    } });
+  } catch {
+    return fail(409);
+  }
+});
+
 router.post(["/initiate", "/verify", "/status"], async (req, res) => {
   const fail = (http: number, code: string) => { res.status(http).json({ success: false, code }); };
   const path = req.path.toLowerCase().replace(/\/$/, "");
@@ -63,9 +143,11 @@ router.post(["/initiate", "/verify", "/status"], async (req, res) => {
   if (!hasPaymentAccess(input.orderId, req.get("authorization"))) return fail(403, "ACCESS_DENIED");
   try {
     if ("method" in input) {
-      const method = enabledMethods().find(value => value === input.method);
+      const enabled = enabledMethods();
+      const method = input.method === "checkout" && enabled.length
+        ? "checkout" : enabled.find(value => value === input.method);
       if (!method) return fail(409, "METHOD_UNAVAILABLE");
-      const data = await createRazorpayOrder(input.orderId, method, input.key);
+      const data = await createRazorpayOrder(input.orderId, method, input.key, enabled);
       res.json({ success: true, data: { ...data, keyId: env.RAZORPAY_KEY_ID } });
       return;
     }

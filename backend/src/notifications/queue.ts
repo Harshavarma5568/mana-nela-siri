@@ -34,7 +34,9 @@ export function config(env: NodeJS.ProcessEnv = process.env) {
 export const digest = (s: string) => createHash("sha256").update(s).digest("hex");
 type Outcome = { status: "ACCEPTED"; providerId: string } | { status: "FAILED" | "REVIEW" };
 const clean = (s: string) => s.replace(/[\x00-\x1f\x7f]+| +/g, " ").trim();
-export async function send(c: Config, o: Row, noticeId: string, transport = fetch): Promise<Outcome> {
+export async function send(c: Config, o: Row, noticeId: string, transport?: typeof fetch): Promise<Outcome> {
+  // The external channel is retired. Only explicitly injected fixture transports remain.
+  if (!transport || transport === fetch) return { status: "FAILED" };
   const fields = [
     o.orderNumber,
     o.items.map((i) => i.productName + " " + i.variantLabel + " x " + i.quantity).join(", "),

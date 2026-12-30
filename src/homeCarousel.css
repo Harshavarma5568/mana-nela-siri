@@ -1,0 +1,279 @@
+/* Homepage oil showcase only. The shop collection grid remains untouched. */
+.store-theme .mns-home-carousel {
+  --oil-ink: #243a2b;
+  --oil-gold: #9a7744;
+  max-width: 1120px;
+  margin-inline: auto;
+  min-width: 0;
+}
+
+.store-theme .mns-oil-stage {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  border: 1px solid #d8cba8;
+  border-radius: clamp(16px, 2.4vw, 32px);
+  background: #f6f0df;
+  box-shadow: 0 20px 55px #3a281e0e;
+  touch-action: pan-y;
+  --oil-enter: 100%;
+  --oil-exit: -100%;
+}
+
+.store-theme .mns-oil-stage[data-direction='previous'] {
+  --oil-enter: -100%;
+  --oil-exit: 100%;
+}
+
+.store-theme .mns-oil-stage .mns-oil-slide {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  align-items: stretch;
+  gap: 0;
+  width: 100%;
+  min-height: clamp(310px, 39vw, 440px);
+  border: 0;
+  padding: 0;
+  border-radius: inherit;
+  background: #f6f0df;
+  color: var(--oil-ink);
+  text-align: left;
+}
+
+.store-theme .mns-oil-stage .mns-oil-current:focus-visible {
+  outline: 3px solid var(--rust);
+  outline-offset: -5px;
+  box-shadow: none;
+}
+
+.store-theme .mns-oil-stage .mns-oil-out {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  animation: mns-oil-exit 650ms cubic-bezier(.22,.75,.23,1) both;
+}
+
+.store-theme .mns-oil-stage .mns-oil-in {
+  animation: mns-oil-enter 650ms cubic-bezier(.22,.75,.23,1) both;
+}
+
+.store-theme .mns-oil-portrait {
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  min-width: 0;
+  background:
+    radial-gradient(ellipse at 50% 55%, #fffdf2 0%, #f1ebd4 52%, #e3e4cb 100%);
+}
+
+.store-theme .mns-oil-portrait img {
+  display: block;
+  width: 80%;
+  height: clamp(270px, 36vw, 405px);
+  max-width: 100%;
+  object-fit: contain;
+  mix-blend-mode: multiply;
+  filter: drop-shadow(0 12px 17px #66482b16);
+  transition: transform 500ms cubic-bezier(.22,.75,.23,1);
+}
+
+.store-theme .mns-oil-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: clamp(12px, 2vw, 22px);
+  min-width: 0;
+  padding: clamp(24px, 5vw, 66px);
+  background: linear-gradient(145deg, #fffaf0, #f4ecd9);
+}
+
+.store-theme .mns-oil-name {
+  max-width: 100%;
+  color: var(--oil-ink);
+  font: 500 clamp(2rem, 4.1vw, 3.8rem)/1.08 var(--display);
+  letter-spacing: -.045em;
+  overflow-wrap: anywhere;
+}
+
+.store-theme .mns-oil-price {
+  color: var(--earth);
+  font-size: clamp(.95rem, 1.7vw, 1.15rem);
+}
+
+.store-theme .mns-oil-price b {
+  font-size: 1.3em;
+  color: var(--rust);
+}
+
+.store-theme .mns-oil-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 0 22px;
+  border-radius: 999px;
+  color: #fffaf0;
+  background: #283f30;
+  font-weight: 600;
+  font-size: .93rem;
+}
+
+.store-theme .mns-oil-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: clamp(5px, 1.6vw, 15px);
+  margin-top: 16px;
+}
+
+.store-theme .mns-oil-controls :is(.mns-oil-arrow, .mns-oil-play) {
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid #cdbc97;
+  border-radius: 50%;
+  color: var(--oil-ink);
+  background: #fffaf0;
+}
+
+.store-theme .mns-oil-dots {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  max-width: 100%;
+}
+
+.store-theme .mns-oil-dots button {
+  width: 32px;
+  min-width: 32px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.store-theme .mns-oil-dots button span {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #a89b7b;
+  transition: width 250ms ease, background-color 250ms ease;
+}
+
+.store-theme .mns-oil-dots button[aria-current='true'] span {
+  width: 24px;
+  background: #28543b;
+}
+
+@keyframes mns-oil-enter {
+  from { transform: translate3d(var(--oil-enter),0,0); opacity: .65; }
+  to { transform: translate3d(0,0,0); opacity: 1; }
+}
+
+@keyframes mns-oil-exit {
+  from { transform: translate3d(0,0,0); opacity: 1; }
+  to { transform: translate3d(var(--oil-exit),0,0); opacity: .65; }
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .store-theme .mns-oil-current:hover .mns-oil-portrait img { transform: scale(1.04); }
+  .store-theme .mns-oil-controls :is(.mns-oil-arrow, .mns-oil-play):hover {
+    background: #e6e9d8;
+  }
+}
+
+@media (max-width: 640px) {
+  .store-theme .mns-oil-stage .mns-oil-slide {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(205px, auto);
+  }
+  .store-theme .mns-oil-portrait img {
+    height: clamp(230px, 69vw, 320px);
+  }
+  .store-theme .mns-oil-copy {
+    align-items: center;
+    gap: 10px;
+    padding: 22px 16px 26px;
+    text-align: center;
+  }
+  .store-theme .mns-oil-name {
+    font-size: clamp(1.75rem, 6vw, 2.4rem);
+  }
+  .store-theme .mns-oil-controls { gap: 4px; }
+  .store-theme .mns-oil-dots { flex: 1 1 100%; order: 1; }
+  .store-theme .mns-oil-dots button { width: 44px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .store-theme .mns-oil-stage :is(.mns-oil-in, .mns-oil-out) { animation: none; }
+  .store-theme .mns-oil-stage .mns-oil-out { display: none; }
+  .store-theme .mns-home-carousel * { transition: none !important; }
+}
+
+/* Luxury Botanical Edition - homepage only */
+.store-theme .mns-home-carousel { --oil-ink:#263e30; --oil-gold:#b18a48; }
+.store-theme .mns-oil-stage { border-color:#c8b78e; box-shadow:0 24px 65px #49391c19; --oil-enter:35%; --oil-exit:-35%; }
+.store-theme .mns-oil-stage[data-direction='previous'] { --oil-enter:-35%; --oil-exit:35%; }
+.store-theme .mns-oil-stage .mns-oil-slide { background:#f8f2e3; }
+.store-theme .mns-oil-portrait { isolation:isolate; background:radial-gradient(ellipse at 50% 44%,#fffdf5 0%,#efe0b7 48%,#b8c1a2 100%); }
+.store-theme .mns-oil-slide:nth-child(1) .mns-oil-portrait { background:radial-gradient(ellipse at 50% 44%,#fffdf5,#e7d9ad 55%,#b9c4a7); }
+.store-theme .mns-oil-portrait::before { content:''; position:absolute; inset:8%; border:1px solid #fff9e6a0; border-radius:50%; pointer-events:none; z-index:-1; }
+.store-theme .mns-oil-portrait::after { content:''; position:absolute; width:52%; height:9%; bottom:8%; border-radius:50%; background:#65532d24; filter:blur(13px); z-index:-1; }
+.store-theme .mns-oil-portrait img { filter:drop-shadow(0 18px 20px #58401d28); }
+.store-theme .mns-oil-copy { background:linear-gradient(125deg,#fffaf0,#f0e6cf); }
+.store-theme .mns-oil-kicker { font-size:.68rem; font-weight:600; letter-spacing:.24em; color:#80602e; }
+.store-theme .mns-oil-name { font-weight:500; letter-spacing:-.055em; }
+.store-theme .mns-oil-price b { color:#795126; }
+.store-theme .mns-oil-cta { background:linear-gradient(135deg,#3d5943,#233b2c); border:1px solid #b49b61; box-shadow:0 7px 18px #263e3020; }
+.store-theme .mns-oil-controls :is(.mns-oil-arrow,.mns-oil-play) { border-color:#bfa36b; background:#fffaf0; box-shadow:0 3px 10px #5a452410; }
+.store-theme .mns-oil-controls .mns-oil-progress { flex:0 0 100%; height:2px; overflow:hidden; border-radius:4px; background:#d9cdb3; margin-bottom:5px; }
+.store-theme .mns-oil-progress > span { display:block; width:100%; height:100%; background:linear-gradient(90deg,#9a7135,#d5b675); transform:scaleX(0); transform-origin:left; }
+@media (prefers-reduced-motion:no-preference) {
+  .store-theme .mns-home-carousel[data-autoplay='true'] .mns-oil-progress > span { animation:mns-luxury-progress 2800ms linear forwards; }
+  .store-theme .mns-home-carousel[data-autoplay='true'] .mns-oil-current .mns-oil-portrait img { animation:mns-luxury-float 2800ms ease-in-out infinite; }
+  .store-theme .mns-oil-in .mns-oil-copy { animation:mns-luxury-reveal 650ms ease both; }
+}
+@keyframes mns-luxury-progress { to { transform:scaleX(1); } }
+@keyframes mns-luxury-float { 0%,100% { transform:translateY(0); } 50% { transform:translateY(-7px); } }
+@keyframes mns-luxury-reveal { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:translateY(0); } }
+/* MNS Botanical Gold Hover v1 */
+.store-theme .mns-oil-stage {
+  transition: border-color 450ms ease, box-shadow 450ms ease;
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .store-theme .mns-oil-stage:hover {
+    border-color: #a98443;
+    box-shadow: 0 0 0 3px #f8edcf, 0 0 0 4px #b99a60, 0 24px 65px #29433330;
+  }
+  .store-theme .mns-oil-stage .mns-oil-current .mns-oil-portrait {
+    perspective: 1000px;
+  }
+  .store-theme .mns-oil-stage .mns-oil-current:hover .mns-oil-portrait {
+    background: radial-gradient(ellipse at var(--mns-hover-x, 50%) var(--mns-hover-y, 45%), #fffdf0 0%, #e9e9cd 42%, #a8bd91 78%, #77976f 100%);
+  }
+  .store-theme .mns-oil-stage .mns-oil-current:hover .mns-oil-portrait img {
+    animation: none;
+    transform: rotateX(var(--mns-tilt-x, 0deg)) rotateY(var(--mns-tilt-y, 0deg)) translateY(-5px) scale(1.045);
+    transition: transform 220ms ease-out, filter 450ms ease;
+    filter: drop-shadow(0 20px 18px #243a2b30);
+  }
+  .store-theme .mns-oil-stage .mns-oil-current:hover .mns-oil-copy {
+    background: linear-gradient(135deg, #fffdf4, #e8edda);
+    box-shadow: inset 0 0 0 1px #c4b17d80;
+  }
+  .store-theme .mns-oil-stage .mns-oil-current .mns-oil-cta {
+    transition: background 350ms ease, box-shadow 350ms ease, color 350ms ease;
+  }
+  .store-theme .mns-oil-stage .mns-oil-current:hover .mns-oil-cta {
+    background: linear-gradient(120deg, #294b35, #43694a);
+    color: #fffdf3;
+    box-shadow: 0 0 0 1px #c9a96a, 0 7px 20px #294b3530;
+  }
+}

@@ -45,6 +45,8 @@ function validProduct(p: unknown): p is Product {
     record(p) &&
     text(p.id) &&
     text(p.name) &&
+    (p.category === undefined ||
+      (record(p.category) && text(p.category.id) && text(p.category.name))) &&
     slug(p.slug) &&
     (p.description === null || typeof p.description === 'string') &&
     Number.isSafeInteger(p.sortOrder) &&
@@ -134,4 +136,43 @@ export function readCatalogue(
       })),
     }))
   })
+}
+
+
+export type PublicCategory = {
+  id: string
+  name: string
+}
+
+function validCategory(value: unknown): value is PublicCategory {
+  return record(value) && text(value.id) && text(value.name)
+}
+
+export async function readPublicCategories(
+  origin: string,
+  signal: AbortSignal,
+): Promise<PublicCategory[]> {
+  const response = await fetch(origin + '/api/products/categories', {
+    signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
+    credentials: 'omit',
+    cache: 'no-store',
+    redirect: 'error',
+    headers: { Accept: 'application/json' },
+  })
+
+  if (!response.ok) throw new Error('Category request failed')
+
+  const body: unknown = await response.json()
+
+  if (
+    !record(body) ||
+    body.success !== true ||
+    !Array.isArray(body.data) ||
+    !body.data.every(validCategory) ||
+    new Set(body.data.map(c => c.id)).size !== body.data.length
+  ) {
+    throw new Error('Invalid categories')
+  }
+
+  return body.data
 }

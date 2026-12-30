@@ -121,7 +121,7 @@ export function validateOperations(data: unknown): asserts data is Operations {
       serviceIds.some(service => service === row.service) &&
         positive(row.version) &&
         row.version <= data.tariffs.length &&
-        positive(row.shippingPaise) &&
+        (row.shippingPaise === 0 || positive(row.shippingPaise)) &&
         Number.isSafeInteger(row.taxPaise) &&
         Number(row.taxPaise) >= 0 &&
         positive(row.totalPaise) &&

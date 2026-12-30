@@ -45,7 +45,7 @@ export async function login(email: string, password: string, policy: Policy, pre
 
 type Session = { adminId: string; idleExpiresAt: Date; expiresAt: Date };
 
-export async function authenticate(token: string, policy: Policy) {
+export async function authenticate(token: string, policy: Policy, renew = true) {
   const key = digest(token);
   return prisma.$transaction(async tx => {
     const [session] = await tx.$queryRaw<Session[]>`
@@ -65,6 +65,9 @@ export async function authenticate(token: string, policy: Policy) {
       await audit(expired ? "EXPIRED" : "FORBIDDEN", session.adminId, tx);
       return { status: expired ? "expired" : "forbidden" } as const;
     }
+    // Passive notification traffic must not keep unattended owner sessions alive.
+    if (!renew) return { status: "active", role: "owner", ownerId: session.adminId,
+      expiresAt: Math.min(session.expiresAt.getTime(), session.idleExpiresAt.getTime()) } as const;
     const expiresAt = Math.min(session.expiresAt.getTime(), now + policy.idle);
     const changed = await tx.$executeRaw`UPDATE "AdminSession" SET "idleExpiresAt" = ${new Date(expiresAt)}
       WHERE "tokenHash" = ${key} AND "idleExpiresAt" > ${new Date(now)} AND "expiresAt" > ${new Date(now)}`;

@@ -11,6 +11,11 @@ export function validPin(pin: string) {
   return /^[1-9]\d{5}$/.test(pin)
 }
 
+export function validPlace(value: string) {
+  const trimmed = value.trim()
+  return trimmed.length >= 2 && trimmed.length <= 100 && /\p{L}/u.test(trimmed)
+}
+
 export function validMobile(phone: string) {
   return /^[6-9]\d{9}$/.test(phone)
 }

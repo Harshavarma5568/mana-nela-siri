@@ -262,6 +262,7 @@ it('avoids desktop UPI QR and filters unavailable mobile methods', () => {
   ])
   expect(checkoutMethods(['upi'], 'Android 14 Mobile')).toEqual(['upi'])
   expect(checkoutMethods(['card'], 'iPhone')).toEqual(['card'])
+  expect(checkoutMethods(['upi'], 'Windows')).toEqual([])
 })
 it('routes a gateway callback only once and ignores subsequent dismissal', () => {
   const verify = vi.fn()
@@ -288,3 +289,51 @@ it.each([true, false])(
     expect(verify).not.toHaveBeenCalled()
   },
 )
+
+// Unified Razorpay: one server obligation, gateway-owned method selection.
+it('opens all server-approved instruments together and verifies the same session', async () => {
+  const { api, respond, fetcher } = setup()
+  const allowed = ['upi', 'card', 'netbanking']
+  const unified = { ...start, method: 'checkout', allowedMethods: allowed,
+    reference: 'p2_7_' + 'a'.repeat(24) }
+  respond({ ...capabilities, card: true, netbanking: true })
+  await api.capabilities(signal)
+  respond(unified)
+  const session = await api.start('checkout', signal)
+  const options = checkoutOptions(order, session, vi.fn(), vi.fn(), true)
+  expect(options.config.display.blocks.selected.instruments).toEqual([
+    { method: 'upi', flows: ['intent', 'qr'] },
+    { method: 'card' },
+    { method: 'netbanking' },
+  ])
+  expect(options.config.display.preferences.show_default_blocks).toBe(false)
+  expect(options.order_id).toBe(unified.gatewayOrderId)
+  expect(JSON.parse(fetcher.mock.calls[1][1].body).method).toBe('checkout')
+  await expect(api.start('card', signal)).rejects.toThrow()
+  respond({ ...unified, allowedMethods: ['upi', 'card'] })
+  await expect(api.check(session, signal)).rejects.toThrow()
+  respond({ ...captured, method: 'checkout', reference: unified.reference, allowedMethods: allowed })
+  expect(await api.check(session, signal, callback)).toBe('confirmed')
+})
+
+it('rejects changed scope, unknown instruments and malformed unified receipt', async () => {
+  const { api, respond } = setup()
+  respond({ ...capabilities, card: true })
+  await api.capabilities(signal)
+  const unified = { ...start, method: 'checkout', allowedMethods: ['upi', 'card'],
+    reference: 'p2_3_' + 'a'.repeat(24) }
+  for (const patch of [
+    { allowedMethods: ['upi', 'wallet'] },
+    { allowedMethods: ['upi'] },
+    { allowedMethods: ['upi', 'card', 'emi'] },
+    { reference: 'p2_7_' + 'a'.repeat(24) },
+    { reference: start.reference },
+  ]) {
+    respond({ ...unified, ...patch })
+    await expect(api.start('checkout', signal)).rejects.toThrow()
+  }
+  respond(unified)
+  const session = await api.start('checkout', signal)
+  expect(checkoutOptions(order, session, vi.fn(), vi.fn(), true).config.display.blocks.selected.instruments)
+    .toEqual([{ method: 'upi', flows: ['intent', 'qr'] }, { method: 'card' }])
+})

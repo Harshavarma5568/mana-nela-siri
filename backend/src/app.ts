@@ -1,5 +1,4 @@
 import { publicSettings } from "./owner/settings.js";
-import { webhook } from "./notifications/webhook.js";
 import { adminRouter } from "./owner/routes.js";
 import paymentRouter from "./routes/payment.routes.js";
 import express from "express";
@@ -20,7 +19,6 @@ const app = express();
 
 app.disable("x-powered-by");
 app.use(helmet());
-app.use("/api/webhooks/whatsapp", webhook);
 app.use("/api/admin", adminRouter());
 
 const allowedOrigins = env.CORS_ORIGIN

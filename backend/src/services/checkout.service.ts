@@ -1,4 +1,5 @@
 import { services, type Service } from "./shipping-policy.js";
+import { integrationProductGst, oilLineGst, productGstRateBps } from "./product-gst.js";
 import { loadCart, quoteData } from "./shipping.service.js";
 import { randomBytes } from "node:crypto";
 import { OrderStatus, Prisma } from "@prisma/client";
@@ -19,13 +20,20 @@ export class CheckoutError extends Error {
   }
 }
 
+function deliveryLine(input: CheckoutInput) {
+  return [input.house, input.street].join(", ");
+}
+
 export interface CheckoutInput {
   shippingQuoteId: string;
   shippingServiceId: Service;
   customerName: string;
   customerMobile: string;
-  addressLine1: string;
-  addressLine2?: string;
+  house: string;
+  street: string;
+  locality: string;
+  city: string;
+  state: string;
   landmark?: string;
   pincode: string;
   items: Array<{
@@ -40,6 +48,8 @@ function sameCheckoutRequest(
     shippingService: string | null;
     customerName: string;
     customerMobile: string;
+    city: string;
+    state: string;
     shippingAddress1: string;
     shippingAddress2: string | null;
     landmark: string | null;
@@ -61,8 +71,9 @@ function sameCheckoutRequest(
     order.shippingService === services[input.shippingServiceId].service &&
     order.customerName === input.customerName.trim() &&
     order.customerMobile === input.customerMobile &&
-    order.shippingAddress1 === input.addressLine1.trim() &&
-    order.shippingAddress2 === (input.addressLine2?.trim() || null) &&
+    order.city === input.city && order.state === input.state &&
+    order.shippingAddress1 === deliveryLine(input) &&
+    order.shippingAddress2 === input.locality &&
     order.landmark === (input.landmark?.trim() || null) &&
     order.pincode === input.pincode &&
     savedItems.length === items.length &&
@@ -125,7 +136,7 @@ async function calculate(tx: Prisma.TransactionClient, input: CheckoutInput) {
     ON v."productId" = p."id" WHERE v."id" IN (${Prisma.join(input.items.map(i => i.productVariantId))})
     ORDER BY p."id" FOR SHARE OF p`;
   const cart = await loadCart(tx, input);
-  if (!cart) invalidQuote();
+  if (!cart || cart.pin.city.trim() !== input.city || cart.pin.state.trim() !== input.state) invalidQuote();
   const expected = quoteData(cart, input.shippingServiceId, quote.quoteGroupId, quote.expiresAt);
   if (!expected || expected.id.split(".")[0] !== quote.id.split(".")[0] ||
       expected.service !== quote.service || expected.destinationPincode !== quote.destinationPincode ||
@@ -136,6 +147,9 @@ async function calculate(tx: Prisma.TransactionClient, input: CheckoutInput) {
       expected.shippingFeePaise !== quote.shippingFeePaise) invalidQuote();
   if (expected.id !== quote.id) throw new CheckoutError("Prices changed.", "PRICE");
 
+  const gstEnabled = integrationProductGst(cart.policy.version);
+  if (gstEnabled && cart.lines.some(({ variant }) => variant.product.categoryId !== "oils"))
+    throw new CheckoutError("Tax rate not configured for a product in your bag.", "PRICE");
   const items = cart.lines.map(({variant, quantity}) => {
     if (variant.stockQuantity < quantity) throw new CheckoutError("Insufficient stock.", "STOCK");
     const unitPricePaise = variant.pricePaise;
@@ -148,18 +162,24 @@ async function calculate(tx: Prisma.TransactionClient, input: CheckoutInput) {
   });
   const subtotalPaise = items.reduce((sum, item) => sum + item.lineTotalPaise, 0);
   const shippingFeePaise = expected.shippingFeePaise;
-  const totalPaise = subtotalPaise + shippingFeePaise;
+  if (!Number.isSafeInteger(subtotalPaise) || subtotalPaise <= 0 || subtotalPaise > 2_000_000_000)
+    throw new CheckoutError("Invalid subtotal.", "PRICE");
+  const taxPaise = gstEnabled
+    ? items.reduce((sum, item) => sum + oilLineGst(item.lineTotalPaise), 0)
+    : 0;
+  const totalPaise = subtotalPaise + shippingFeePaise + taxPaise;
   if (!Number.isSafeInteger(totalPaise) || totalPaise > 2_000_000_000)
     throw new CheckoutError("Invalid total.", "PRICE");
   return {
     pin: cart.pin, quote, items,
-    amounts: { subtotalPaise, shippingFeePaise, taxPaise: 0, totalPaise },
+    amounts: { subtotalPaise, shippingFeePaise, taxPaise, totalPaise },
+    gstEnabled,
   };
 }
 
 export async function reviewCheckout(input: CheckoutInput) {
-  const { items, amounts } = await serializableTransaction(tx => calculate(tx, input));
-  return { items, ...amounts };
+  const { items, amounts, gstEnabled } = await serializableTransaction(tx => calculate(tx, input));
+  return { items, ...amounts, ...(gstEnabled ? { productGstRateBps } : {}) };
 }
 
 export async function createCheckout(input: CheckoutInput, idempotencyKey: string) {
@@ -180,9 +200,9 @@ export async function createCheckout(input: CheckoutInput, idempotencyKey: strin
           shippingQuoteId: quote.id, shippingService: quote.service,
           status: OrderStatus.PENDING_PAYMENT,
           customerName: input.customerName.trim(), customerMobile: input.customerMobile,
-          shippingAddress1: input.addressLine1.trim(), shippingAddress2: input.addressLine2?.trim() || null,
+          shippingAddress1: deliveryLine(input), shippingAddress2: input.locality,
           landmark: input.landmark?.trim() || null,
-          pincode: pin.pincode, city: pin.city, state: pin.state,
+          pincode: pin.pincode, city: pin.city.trim(), state: pin.state.trim(),
           ...amounts, items: { create: items },
         },
         include: { items: true },

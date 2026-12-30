@@ -26,3 +26,18 @@ dist-ssr
 # Local project backups
 _backups/
 _original-scaffold-backup/
+
+# Private postal directory
+/backend/private-data/
+
+# Environment secrets and private credentials
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.pem
+*.key
+*.pfx
+*.p12
+*.dump
+*.sql.gz

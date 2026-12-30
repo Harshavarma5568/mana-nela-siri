@@ -213,6 +213,37 @@ async function call(path: string, body?: unknown, headers: Record<string, string
 const guest = (path = "tracking", auth = proof(), number = orderNumber) =>
   call("orders/" + path, { orderNumber: number }, { Authorization: auth });
 const read = () => call("admin/operations");
+test("history outlasts payment access but expires without renewal", async (t) => {
+  const start = Date.now();
+  const payment = proof();
+  const auth = "Bearer " + (await guest("access", payment)).body.token;
+  const day = 86400000;
+  const clock = t.mock.method(Date, "now", () => start + 2 * day);
+  assert.equal((await guest("access", payment)).status, 404);
+  assert.equal((await guest("history", auth)).status, 200);
+  clock.mock.mockImplementation(() => start + 181 * day);
+  assert.equal((await guest("history", auth)).status, 410);
+  assert.equal((await guest("history", auth, "other")).status, 404);
+});
+test("history is scoped, read-only and revocable", async () => {
+  const issued = await guest("access");
+  assert.equal(issued.status, 200);
+  const auth = "Bearer " + issued.body.token;
+  const result = await guest("history", auth);
+  assert.equal(result.status, 200);
+  assert.equal(result.body.data.totalPaise, row.totalPaise);
+  assert.deepEqual(result.body.data.items, (await guest("confirmation")).body.data.items);
+  assert.ok(Array.isArray(result.body.data.history));
+  assert.doesNotMatch(JSON.stringify(result.body), /private|address|phone|token/i);
+  assert.equal((await guest("history", auth, "another")).status, 404);
+  assert.equal((await guest("history", proof())).status, 404);
+  assert.equal((await guest("history", "")).status, 404);
+  assert.equal((await guest("access", auth)).status, 404);
+  assert.equal((await guest("confirmation", auth)).status, 404);
+  row.guestAccessRevokedAt = new Date();
+  assert.equal((await guest("history", auth)).status, 404);
+  assert.equal((await guest("access")).status, 404);
+});
 function request(stage: string, revision = row.fulfilmentEvents.length) {
   return {
     key: "key-" + revision,
@@ -230,6 +261,33 @@ function request(stage: string, revision = row.fulfilmentEvents.length) {
 }
 const submit = (input: unknown) => call("admin/operations", input);
 const sequence = ["packing", "ready_for_dispatch", "dispatched", "in_transit", "delivered"];
+test("zero shipping remains eligible only with a matching paid quote and totals", async () => {
+  row.subtotalPaise = row.totalPaise = row.items[0].lineTotalPaise = 110000;
+  row.items[0].unitPricePaise = 55000;
+  row.payments[0].amountPaise = row.payments[0].captures[0].amountPaise = 110000;
+  row.shippingFeePaise = 0;
+  assert.equal((await submit(request("packing"))).status,409);
+  row.shippingQuote.shippingFeePaise = 0;
+  assert.equal((await submit(request("packing"))).status,200);
+});
+test("missing measurements roll back both paired events", async () => {
+  const input = request("ready_for_dispatch");
+  delete input.change.parcel;
+  Object.assign(input.change,{confirmedPair:true});
+  assert.equal((await submit(input)).status,409);
+  assert.equal(row.fulfilmentEvents.length,0);
+  assert.equal(row.shipment,null);
+  assert.equal(row.audit.length,0);
+});
+test("confirmed pairs preserve each transition and replay safely", async () => {
+  for (const stage of ["ready_for_dispatch","dispatched","delivered"]) {
+    const input = request(stage);
+    if (stage !== "dispatched") Object.assign(input.change,{confirmedPair:true});
+    assert.equal((await submit(input)).status,200);
+    assert.equal((await submit(input)).status,200);
+  }
+  assert.deepEqual(row.fulfilmentEvents.map((e:{stage:string})=>e.stage),sequence);
+});
 async function advance(count: number) {
   for (const stage of sequence.slice(0, count)) assert.equal((await submit(request(stage))).status, 200);
 }
@@ -288,6 +346,21 @@ test("all six fulfilment stages map to order and shipment history", async () => 
     sequence,
   );
   assert.equal(row.shipment.originPincode, "500070");
+});
+test("one private grant follows each owner transition through delivery", async () => {
+  const auth = "Bearer " + (await guest("access")).body.token;
+  for (const stage of sequence) {
+    const owner = await submit(request(stage));
+    assert.equal(owner.status, 200);
+    const history = await guest("history", auth);
+    assert.equal(history.status, 200);
+    const view = history.body.data;
+    assert.equal(view.status, stage);
+    assert.equal(view.history.at(-1).stage, owner.body.data.orders[0].history.at(-1).stage);
+    assert.equal(view.totalPaise, row.totalPaise);
+    assert.equal(view.paymentStatus, "CAPTURED");
+    assert.equal(view.consignmentNumber, row.shipment?.consignmentNumber ?? null);
+  }
 });
 test("skipping and backward transitions fail", async () => {
   assert.equal((await submit(request("delivered"))).status, 409);

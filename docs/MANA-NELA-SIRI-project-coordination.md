@@ -292,3 +292,25 @@ Run from the integration root in local PowerShell outside the restricted runner.
 10. Even on failure, locate only the exact test product and archive it once reservations release. If blocked, unpublish and record its reference for follow-up. Confirm public removal, unchanged existing products and logout. Reopen admin and verify access denied.
 
 Sandbox run: HTTP EACCES and browser host unavailable. No database identity or live workflow verified. The HTTP script passed syntax checking only. Fixed session revalidation on tab return. All 293 frontend tests passed, lint and API production build passed. Selected preview strings absent from built JavaScript.
+
+## Guest order history
+
+Apply migration 20261226040000_guest_history and regenerate Prisma Client before using the updated backend. No historical credentials are backfilled. Existing customers need an active confirmed checkout or a previously saved private link.
+
+The API storefront saves only the order number and a read-only bearer in origin-local storage after confirmation. POST /api/orders/access requires the original payment proof and a confirmed, reconciled order. Payment access still ends 24 hours after reservation expiry. The separate HMAC domain binds history access to one unique order number for 180 days from allocation. POST /api/orders/history checks the signature, expiry, revocation and current order eligibility. Never reuse order numbers.
+
+Authorized database operators can permanently revoke history and prevent reissue by setting Order.guestAccessRevokedAt to the current timestamp for the verified order. Local removal leaves other devices, links and backend records intact. Expired entries remain removable.
+
+Use HTTPS. Treat copied links as secrets. The storefront consumes and strips the fragment before render. Keep analytics, session replay and request logging away from fragments, authorization headers and response bodies. Browser users and scripts running on the storefront origin can read saved grants. Avoid untrusted scripts. No payment proof, address or contact data belongs in saved history.
+
+### Structured guest delivery address
+
+Available shipping quotes supply city and state for the selected PIN. Both review and reservation require the matching city, state and pincode plus house (number or home description), street and locality. Landmark is optional. The existing first address line stores house and street, and the second stores locality. Historical orders need no conversion. Use matching frontend and backend versions for this checkout contract.
+
+### Integration stabilization and acceptance
+
+See [the stabilization report](integration-acceptance.md) for launch requirements, the verification boundary and outstanding acceptance work. Preserve the approved policy outside Git when replacing the old process. The live health route now identifies the structured address contract.
+
+### Phase 5 business rules
+
+See [Phase 5 completion and authorized workflow](phase5-completion.md) for the pending catalogue migration, postal import, acceptance evidence and commercial decisions. Pair the frontend and backend releases. No live migration or payment was run in this batch.

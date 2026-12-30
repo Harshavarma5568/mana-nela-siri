@@ -4,6 +4,7 @@ import CinematicIntro, { shouldPlayIntro } from './components/CinematicIntro'
 import App from './App'
 import { commerceConfig } from './catalogueApi'
 import { ApiStore } from './ApiStore'
+import SharedCheckout from './SharedCheckout'
 import './style.css'
 import './storefront.css'
 
@@ -24,6 +25,17 @@ const OwnerAdmin =
   import.meta.env.VITE_OWNER_MODE === 'mock'
     ? React.lazy(() => import('./admin/OwnerAdmin'))
     : null
+// Fragment avoids server logs and referrers. Remove it before loading Razorpay.
+const isShared = !isOwner && new URLSearchParams(location.search).has('pay')
+const sharedToken = isShared ? location.hash.slice(1) : ''
+if (isShared) {
+  document.title = 'Secure payment | MANA NELA SIRI'
+  const meta = document.createElement('meta')
+  meta.name = 'referrer'
+  meta.content = 'no-referrer'
+  document.head.append(meta)
+  history.replaceState(null, '', location.pathname + location.search)
+}
 if (isOwner) document.title = 'Owner workspace | MANA NELA SIRI'
 
 const LiveOwner = React.lazy(() => import('./admin/LiveOwner'))
@@ -54,6 +66,9 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     {isOwner ? (
       <OwnerRoute />
+    ) : isShared ? (
+      config.mode === 'api' ? <SharedCheckout origin={config.origin} token={sharedToken} /> :
+        <p role="alert">Payment unavailable.</p>
     ) : (
       <>
         {config.mode === 'demo' ? (

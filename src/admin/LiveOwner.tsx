@@ -1,9 +1,9 @@
+import { PaidInbox } from './PaidInbox'
 import { Business } from './Business'
 import { useState, useEffect, useRef } from 'react'
 import {
   ClipboardList,
   CreditCard,
-  MessageSquare,
   ChartColumn,
   Settings,
   History,
@@ -27,7 +27,6 @@ const sections = [
   ['Inventory', Boxes],
   ['Orders', ClipboardList],
   ['Payments', CreditCard],
-  ['WhatsApp', MessageSquare],
   ['Reports', ChartColumn],
   ['Settings', Settings],
   ['Audit', History],
@@ -281,6 +280,7 @@ export default function LiveOwner({ origin }: { origin: string }) {
           logout={() => void act()}
           exit="Sign out"
         >
+          <PaidInbox api={api} origin={origin} />
           {section === 'Dashboard' ? (
             <>
               <Overview api={api} />

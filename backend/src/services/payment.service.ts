@@ -2,7 +2,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "../config/prisma.js";
 import { razorpay } from "../config/razorpay.js";
 import { inventoryTime } from "./inventory.service.js";
-import { receipt, sessionMethod, type Method } from "./payment-session.js";
+import { receipt, sessionMethod, sessionMethods, type Method, type SessionMode } from "./payment-session.js";
 
 export class PaymentError extends Error {
   constructor(public readonly code: string) { super(code); }
@@ -38,7 +38,7 @@ async function snapshot(tx: Prisma.TransactionClient, orderId: string) {
     order.items.every(i => i.quantity > 0 && holds.some(h => h.productVariantId === i.productVariantId &&
       h.quantity === i.quantity && h.expiresAt.getTime() === expiresAt.getTime()));
   if (!Number.isSafeInteger(order.totalPaise) || order.totalPaise <= 0 ||
-      order.shippingFeePaise <= 0 || order.subtotalPaise <= 0 || order.taxPaise < 0 ||
+      order.shippingFeePaise < 0 || order.subtotalPaise <= 0 || order.taxPaise < 0 ||
       order.totalPaise !== order.subtotalPaise + order.shippingFeePaise + order.taxPaise ||
       (payment && (payment.currency !== "INR" || payment.amountPaise !== order.totalPaise)))
     throw new PaymentError("ORDER_UNAVAILABLE");
@@ -69,6 +69,7 @@ export async function paymentStatus(orderId: string, gatewayOrderId: string) {
   return {
     orderId, orderNumber: order.orderNumber, amountPaise: order.totalPaise, currency: "INR",
     reference: payment.id, method, gatewayOrderId, expiresAt, reservationExpiresAt: expiresAt,
+    ...(method === "checkout" && { allowedMethods: sessionMethods(payment.id)! }),
     serverTime: now, orderStatus: confirmed ? "CONFIRMED" : expired ? "EXPIRED" : order.status,
     paymentStatus: confirmed ? "CAPTURED" : expired ? "EXPIRED" : "PENDING",
     reconciliationStatus: confirmed || payable || expired ? "CLEAR" : "REQUIRED",
@@ -76,9 +77,9 @@ export async function paymentStatus(orderId: string, gatewayOrderId: string) {
   };
 }
 
-export async function createRazorpayOrder(orderId: string, method: Method, key: string) {
+export async function createRazorpayOrder(orderId: string, method: SessionMode, key: string, allowed: readonly Method[] = []) {
   if (!razorpay) throw new PaymentError("UNAVAILABLE");
-  const id = receipt(orderId, method, key);
+  const id = receipt(orderId, method, key, allowed);
   // Read committed ensures a waiter sees the winning insert after the order lock.
   // No remote call is made while holding database locks.
   const attempt = await prisma.$transaction(async tx => {

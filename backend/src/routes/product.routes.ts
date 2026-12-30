@@ -1,3 +1,4 @@
+import { prisma } from "../config/prisma.js";
 import { Router, type ErrorRequestHandler } from "express";
 import { z } from "zod";
 
@@ -18,6 +19,7 @@ const nonblank = z.string().regex(/\S/);
 const productSchema = z.object({
   id: nonblank,
   name: nonblank,
+  category: z.object({ id: nonblank, name: nonblank }),
   slug: slugSchema,
   description: z.string().nullable(),
   sortOrder: z.int(),
@@ -46,6 +48,18 @@ router.get("/", async (_req, res) => {
   });
 });
 
+router.get("/categories", async (_req, res) => {
+  const categories = await prisma.category.findMany({
+    where: { visible: true, archived: false },
+    orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
+    select: { id: true, name: true },
+  });
+
+  res.status(200).json({
+    success: true,
+    data: categories,
+  });
+});
 router.get("/:slug", async (req, res) => {
   const parsedSlug = slugSchema.safeParse(req.params.slug);
 

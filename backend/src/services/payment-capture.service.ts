@@ -1,4 +1,4 @@
-import { sessionMethod } from "./payment-session.js";
+import { sessionMethods } from "./payment-session.js";
 import {
   CaptureReconciliationStatus,
   PaymentStatus,
@@ -87,11 +87,11 @@ export async function recordVerifiedPaymentCapture(
   }
 
   const gatewayCreatedAt = validateGatewayCapture(gateway);
-  const expectedMethod = sessionMethod(paymentRecordId);
+  const expectedMethods = sessionMethods(paymentRecordId);
   let method = gateway.method;
   // Legacy webhook projections omit method. Fetch only for scoped sessions,
   // outside the transaction, and retain the capture for review on uncertainty.
-  if (expectedMethod && !method) {
+  if (expectedMethods && !method) {
     try {
       const { razorpay } = await import("../config/razorpay.js");
       const details = await razorpay?.payments.fetch(gateway.id);
@@ -225,7 +225,7 @@ export async function recordVerifiedPaymentCapture(
           });
         }
 
-        if (expectedMethod && method !== expectedMethod &&
+        if (expectedMethods && !expectedMethods.some(allowed => allowed === method) &&
             capture.reconciliationStatus === CaptureReconciliationStatus.PENDING_REVIEW) {
           await tx.order.updateMany({
             where: { id: payment.orderId, status: "PENDING_PAYMENT" },

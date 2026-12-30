@@ -61,3 +61,27 @@
     padding-left: 18px;
   }
 }
+.paid-inbox {
+  margin-block: 0.75rem;
+  overflow-wrap: anywhere;
+}
+.paid-inbox > div {
+  padding: 1rem;
+  border: 1px solid currentColor;
+  border-radius: 1rem;
+  max-height: 65vh;
+  overflow: auto;
+}
+.paid-inbox button {
+  display: inline-flex;
+  gap: 0.5rem;
+  align-items: center;
+  margin: 0.25rem;
+  min-height: 44px;
+  flex-wrap: wrap;
+}
+.paid-inbox article {
+  border-top: 1px solid currentColor;
+  margin-top: 1rem;
+  padding-block: 0.75rem;
+}

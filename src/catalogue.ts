@@ -73,7 +73,7 @@ export async function loadApiCatalogue(
     'api',
     products.map(product => ({
       ...product,
-      category: null,
+      category: product.category ?? null,
       published: null,
       variants: product.variants.map(
         ({ id, sku, packLabel, pricePaise, stockQuantity }) => ({

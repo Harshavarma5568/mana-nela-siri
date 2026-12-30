@@ -8,6 +8,8 @@ export const mockQuote: QuoteSource = async ({ pincode }, signal) => {
   return {
     success: true,
     data: {
+      city: 'Test Town',
+      state: 'Test State',
       destination: pincode,
       serverTime: new Date(now).toISOString(),
       options: Object.entries(services).map(

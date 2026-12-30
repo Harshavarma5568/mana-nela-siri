@@ -2,7 +2,7 @@ import app from "./app.js";
 import { env } from "./config/env.js";
 import { prisma } from "./config/prisma.js";
 
-const server = app.listen(env.PORT, () => {
+const server = app.listen({ port: env.PORT, ...(process.env.MNS_LOCAL_ONLY === "true" ? { host: "127.0.0.1" } : {}) }, () => {
   console.log(`MANA NELA SIRI API listening on port ${env.PORT}`);
   console.log(`Environment: ${env.NODE_ENV}`);
 });

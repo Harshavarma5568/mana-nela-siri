@@ -54,7 +54,7 @@ export function requireOwner(policy: Policy): RequestHandler {
       res.status(403).json({ status: "unauthorized" });
       return;
     }
-    const session = await authenticate(token, policy);
+    const session = await authenticate(token, policy, !/^\/notifications\/inbox(?:\/|$)/i.test(req.path));
     if (session.status !== "active") {
       res.clearCookie(policy.cookie, options(policy));
       res.status(session.status === "forbidden" ? 403 : 401)

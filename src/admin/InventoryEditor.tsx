@@ -158,8 +158,8 @@ function VariantFields({
         Enable variant
       </label>
       <small>
-        Use actual measured weight including packaging. Stock is adjusted
-        separately.
+        Measure the oil, tin and protective packaging together. Stock is
+        adjusted separately.
       </small>
     </>
   )

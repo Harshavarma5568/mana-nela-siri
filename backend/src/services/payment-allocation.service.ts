@@ -1,3 +1,4 @@
+import { inboxChanged } from "../notifications/inbox-events.js";
 import { isRefundBlockingAllocation } from "../workers/webhook-refund-policy.js";
 import {
   CaptureReconciliationStatus,
@@ -286,7 +287,7 @@ export async function allocateCapturedPaymentToOrder(
 
   for (let attempt = 1; attempt <= TRANSACTION_RETRIES; attempt++) {
     try {
-      return await prisma.$transaction(
+      const outcome = await prisma.$transaction(
         async (tx): Promise<AllocationOutcome> => {
           const initialCapture = await tx.paymentCapture.findUnique({
             where: { id: captureId },
@@ -606,8 +607,7 @@ export async function allocateCapturedPaymentToOrder(
             data: {
               orderId,
               paymentCaptureId: captureId,
-              // One durable Phase 4.10 obligation per unique order allocation.
-              // A future sender must recheck reconciliation before claiming it.
+              // The deferred inbox trigger consumes this obligation at commit.
               paidNoticePending: true,
               source: PaymentAllocationSource.AUTOMATIC,
               allocationReason:
@@ -648,6 +648,9 @@ export async function allocateCapturedPaymentToOrder(
           timeout: 15000,
         },
       );
+      // Never signal an uncommitted order. Reconnects read the durable log.
+      if (outcome.status === "ALLOCATED" && !outcome.alreadyAllocated) inboxChanged();
+      return outcome;
     } catch (error) {
       if (isTransactionConflict(error)) {
         if (attempt < TRANSACTION_RETRIES) {

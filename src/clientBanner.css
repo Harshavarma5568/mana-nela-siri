@@ -1,0 +1,38 @@
+.store-theme .mns-client-banner {
+  box-sizing: border-box;
+  width: calc(100% - 24px);
+  max-width: 1320px;
+  margin: clamp(12px, 2vw, 28px) auto;
+  padding: 3px;
+  border: 1px solid #b79a56;
+  border-radius: clamp(10px, 2vw, 24px);
+  background: #f7f2e7;
+  box-shadow: 0 12px 36px #3a281e18;
+  overflow: hidden;
+}
+.store-theme .mns-client-banner img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  object-fit: contain;
+  border-radius: clamp(6px, 1.6vw, 20px);
+}
+
+/* Client banner refinement: isolated from carousel and shop. */
+.store-theme .mns-client-banner {
+  padding: clamp(3px, .5vw, 7px);
+  border: 1px solid #a78a49;
+  background: linear-gradient(135deg, #f9f1d9, #b89b57 48%, #f9f1d9);
+  box-shadow: 0 0 0 2px #f8f1df, 0 0 0 3px #b89b5755, 0 14px 38px #29462d20;
+}
+.store-theme .mns-client-banner img {
+  aspect-ratio: 1672 / 941;
+  box-sizing: border-box;
+  border: 1px solid #fff4d6;
+  object-fit: contain;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .store-theme .mns-client-banner { animation: mns-banner-reveal 550ms ease-out both; }
+  @keyframes mns-banner-reveal { from { opacity: .65; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+}

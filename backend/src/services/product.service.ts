@@ -1,7 +1,10 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "../config/prisma.js";
 
+export const publicProduct = { isActive: true, status: "Published", category: { visible: true, archived: false } };
+
 const productListSelect = {
+  category: { select: { id: true, name: true } },
   id: true,
   name: true,
   slug: true,
@@ -32,7 +35,7 @@ const productListSelect = {
 
 export async function listActiveProducts() {
   return prisma.product.findMany({
-    where: { isActive: true },
+    where: publicProduct,
     orderBy: [
       { sortOrder: "asc" },
       { name: "asc" },
@@ -46,7 +49,7 @@ export async function getActiveProductBySlug(slug: string) {
   return prisma.product.findFirst({
     where: {
       slug,
-      isActive: true,
+      ...publicProduct,
     },
     select: productListSelect,
   });

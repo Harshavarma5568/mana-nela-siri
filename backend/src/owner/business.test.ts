@@ -128,8 +128,17 @@ const db: any = {
       audit.push(data);
     },
   },
+  $executeRaw(strings: TemplateStringsArray, ...params: string[]) {
+    assert.deepEqual(params,["n","admin"]);
+    readNotice = strings[0].includes("INSERT");
+    return 1;
+  },
   $queryRaw(strings: TemplateStringsArray) {
     const sql = strings.join("?");
+    if (sql.includes("NoticeRead")) {
+      if (sql.includes("unread")) return [{unread:n && !readNotice ? 1 : 0, latest:n ? "n":null}];
+      return n ? [{id:"n",orderNumber:o.orderNumber,totalPaise:o.totalPaise,paidAt:now,read:readNotice}]:[];
+    }
     if (sql.includes("OrderPaymentAllocation")) {
       assert.match(sql, /WHERE "paidNoticePending"[\s\S]*LIMIT 20 FOR UPDATE SKIP LOCKED/);
       return pending ? [{ id: "a", orderId: "o" }] : [];
@@ -228,7 +237,9 @@ test.before(async () => {
 test.after(() => {
   server.close();
 });
+let readNotice = false;
 test.beforeEach(() => {
+  readNotice = false;
   o = order();
   n = saved = null;
   role = "active";
@@ -399,12 +410,34 @@ test("accepted or ambiguous sends cannot be manually retried", async () => {
   }
 });
 
+test("paid inbox is private, paged and read changes are idempotent",async()=>{
+  const path="admin/notifications/inbox";
+  const { subscribeInbox } = await import("../notifications/inbox-events.js");
+  const signals: (string|undefined)[] = [];
+  const unsubscribe = subscribeInbox(owner => signals.push(owner));
+  assert.equal((await call(path)).data.unread,0);
+  await start();
+  const initial = await call(path);
+  assert.equal(initial.data.unread,1);
+  assert.equal(initial.data.items.length,1);
+  assert.doesNotMatch(initial.text,/Private house|gateway|token/i);
+  for (const read of [true,true,false,false]) {
+    assert.equal((await call(path,{id:"n",read})).status,200);
+    const next = (await call(path)).data;
+    assert.equal(next.unread,read?0:1);
+    assert.equal(next.items[0].read,read);
+  }
+  unsubscribe();
+  assert.deepEqual(signals,["admin","admin","admin","admin"]);
+  assert.equal((await call(path+"?page=0")).status,400);
+  assert.equal((await call(path,{id:"n",read:true,adminId:"other"})).status,400);
+});
 test("anonymous access denied across business routes", async () => {
-  for (const route of ["payments", "notifications", "reports", "exports/orders", "settings"])
+  for (const route of ["payments", "notifications", "notifications/inbox", "notifications/inbox/stream", "reports", "exports/orders", "settings"])
     assert.equal((await call("admin/" + route, undefined, { Cookie: "" })).status, 401);
 });
 test("forbidden role, missing CSRF and foreign origin cannot mutate", async () => {
-  for (const path of ["payments/p/review", "notifications/retry", "settings"]) {
+  for (const path of ["payments/p/review", "notifications/retry", "notifications/inbox", "settings"]) {
     assert.equal((await call("admin/" + path, {}, { "X-Admin-CSRF": "" })).status, 403);
     assert.equal((await call("admin/" + path, {}, { Origin: "https://other.test" })).status, 403);
   }
@@ -782,12 +815,13 @@ test("retry audit failure rolls back the status and key without leaking exceptio
   await transition(db, n, "FAILED", { error: "REJECTED" });
   fail = true;
   const before = structuredClone(n);
+  await assert.rejects(transaction(tx => requeue(tx,{orderId:o.orderNumber,key:"once",version:2},"admin")));
   const response = await call("admin/notifications/retry", {
     orderId: o.orderNumber,
     key: "once",
     version: 2,
   });
-  assert.equal(response.status, 503);
+  assert.equal(response.status, 410);
   assert.doesNotMatch(response.text, /private|stack/i);
   assert.deepEqual(n, before);
 });

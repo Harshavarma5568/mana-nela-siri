@@ -95,13 +95,16 @@ export function SettingsView({
         </Panel>
         <Panel title="Payments">
           <p>
-            Guest checkout without OTP. Online only. No COD, EMI, free shipping,
-            discounts or offers. Razorpay live webhook delivery pending.
-            Production payments disabled here.
+            Guest checkout without OTP. Online only. No COD, EMI, discounts or
+            offers. Razorpay live webhook delivery pending. Production payments
+            disabled here.
           </p>
         </Panel>
-        <Panel title="WhatsApp notifications">
-          <p>Business verification pending. Live delivery disabled.</p>
+        <Panel title="Paid order notifications">
+          <p>
+            Preview only. Sign in to the live owner panel for notification
+            history.
+          </p>
         </Panel>
         <Panel title="Inventory">
           {field('stock', 'Inventory report view')}

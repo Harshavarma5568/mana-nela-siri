@@ -205,6 +205,8 @@ export function report(orders: Account[], r: Range) {
   let captured = 0,
     gross = 0,
     shipping = 0,
+    bookedCarrierPaise = 0,
+    recordedBookings = 0,
     tax = 0,
     captureActivity = 0,
     allocatedRevenue = 0,
@@ -269,6 +271,10 @@ export function report(orders: Account[], r: Range) {
       captured = sum(captured, o.totalPaise);
       gross = sum(gross, o.subtotalPaise);
       shipping = sum(shipping, o.shippingFeePaise);
+      if (o.shipment?.bookingChargePaise != null) {
+        bookedCarrierPaise = sum(bookedCarrierPaise, o.shipment.bookingChargePaise);
+        recordedBookings++;
+      }
       tax = sum(tax, o.taxPaise);
       add(periods, period(local(t.at), r), 1, o.subtotalPaise);
       const label = labels[index(o)];
@@ -291,6 +297,8 @@ export function report(orders: Account[], r: Range) {
     count: sales.size,
     average: sales.size ? Math.round(gross / sales.size) : null,
     shipping,
+    bookedCarrierPaise,
+    recordedBookings,
     tax,
     captureActivity,
     allocatedRevenue,
@@ -381,7 +389,7 @@ async function exportRows(tx: Tx, kind: z.infer<typeof kinds>, r: Range) {
           shippingFeePaise: true,
           taxPaise: true,
           shippingService: true,
-          shipment: { select: { status: true } },
+          shipment: { select: { status: true, bookingChargePaise: true } },
         },
       }),
     );
@@ -393,6 +401,7 @@ async function exportRows(tx: Tx, kind: z.infer<typeof kinds>, r: Range) {
         "Shipment",
         "Service",
         "Shipping paise",
+        "Carrier booking paise",
         "Tax paise",
         "Total paise",
       ],
@@ -403,6 +412,7 @@ async function exportRows(tx: Tx, kind: z.infer<typeof kinds>, r: Range) {
         o.shipment?.status ?? null,
         o.shippingService,
         o.shippingFeePaise,
+        o.shipment?.bookingChargePaise ?? null,
         o.taxPaise,
         o.totalPaise,
       ]),
@@ -486,18 +496,22 @@ async function exportRows(tx: Tx, kind: z.infer<typeof kinds>, r: Range) {
       "Paid orders",
       "Merchandise paise",
       "Shipping paise",
+      "Recorded bookings",
+      "Recorded carrier paise",
       "Tax paise",
       "Clear captures paise",
       "All captures paise",
       "Allocated paise",
       "Observed processed refunds paise",
     ],
-    ...data.periods.map((p) => [p.label, p.units, p.gross, null, null, null, null, null, null]),
+    ...data.periods.map((p) => [p.label, p.units, p.gross, null, null, null, null, null, null, null, null]),
     [
       "Range total",
       data.count,
       data.gross,
       data.shipping,
+      data.recordedBookings,
+      data.bookedCarrierPaise,
       data.tax,
       data.captured,
       data.captureActivity,

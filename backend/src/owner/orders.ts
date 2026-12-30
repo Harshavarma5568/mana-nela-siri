@@ -6,6 +6,7 @@ import { z } from "zod";
 import { prisma } from "../config/prisma.js";
 import { rates } from "../services/shipping-policy.js";
 import { hasPaymentAccess } from "../services/payment-access.js";
+import { historyExpiry, issueHistory } from "../services/order-access.js";
 
 type Tx = Prisma.TransactionClient;
 const stages = [
@@ -54,6 +55,7 @@ const write = z.strictObject({
       kind: z.literal("advance"),
       id,
       stage: z.enum(stages),
+      confirmedPair: z.literal(true).optional(),
       date,
       note,
       shipment: booking.nullable(),
@@ -77,7 +79,7 @@ const paging = {
 };
 const list = z.strictObject({
   ...paging,
-  status: z.enum(OrderStatus).optional(),
+  status: z.union([z.enum(OrderStatus), z.literal("NEW")]).optional(),
   q: z
     .string()
     .trim()
@@ -150,7 +152,7 @@ function paid(o: Row) {
     quote.service === o.shippingService &&
     quote.destinationPincode === o.pincode &&
     quote.shippingFeePaise === o.shippingFeePaise &&
-    o.shippingFeePaise > 0 &&
+    o.shippingFeePaise >= 0 &&
     o.taxPaise >= 0 &&
     o.totalPaise === o.subtotalPaise + o.shippingFeePaise + o.taxPaise &&
     o.items.length &&
@@ -246,6 +248,10 @@ function ownerOrder(o: Row) {
     reconciliation: "CLEAR",
     service: service(o),
     version: 1,
+    parcel: s?.packedWeightGrams ? {
+      packedWeightGrams: s.packedWeightGrams, lengthMm: s.lengthMm, widthMm: s.widthMm, heightMm: s.heightMm,
+    } : null,
+    bookingChargePaise: s?.bookingChargePaise ?? null,
     shippingPaise: o.shippingFeePaise,
     taxPaise: o.taxPaise,
     totalPaise: o.totalPaise,
@@ -307,7 +313,7 @@ async function advance(tx: Tx, input: z.infer<typeof write>, actor: string) {
   await tx.$queryRaw`SELECT "id" FROM "Payment" WHERE "orderId"=${orderId} ORDER BY "id" FOR UPDATE`;
   const fingerprint = createHash("sha256").update(JSON.stringify(input)).digest("hex");
   const previous = await tx.fulfilmentEvent.findUnique({ where: { key } });
-  const current = await revision(tx);
+  let current = await revision(tx);
   if (previous) {
     check(
       previous.actor === actor && previous.fingerprint === fingerprint && previous.revision === current,
@@ -315,6 +321,18 @@ async function advance(tx: Tx, input: z.infer<typeof write>, actor: string) {
     return;
   }
   check(current === input.revision);
+  // Both owner-confirmed events use the same transaction, locks and transition checks.
+  if (c.kind === "advance" && c.confirmedPair) {
+    check(c.stage === "ready_for_dispatch" || c.stage === "delivered");
+    const stage = c.stage === "delivered" ? "in_transit" : "packing";
+    await advance(tx, {
+      revision: current,
+      key: createHash("sha256").update("first:" + key).digest("hex"),
+      change: { kind: "advance", id: c.id, stage, date: c.date, shipment: null,
+        note: "Owner confirmed " + stage + " with " + c.stage },
+    }, actor);
+    current++;
+  }
   const o = await tx.order.findUnique({ where: { id: orderId }, include });
   check(o && o.shippingService && o.paymentAllocation);
   const n = index(o);
@@ -414,7 +432,7 @@ async function pageOf(tx: Tx, query: z.infer<typeof list>, queue: boolean) {
   const { page, limit, status, q } = query;
   const contains = { contains: q, mode: "insensitive" as const };
   const where: Prisma.OrderWhereInput = {
-    status,
+    status: status === "NEW" ? { in: ["CONFIRMED","PROCESSING"] } : status,
     ...(queue && {
       AND: [{ status: { in: [...orderStates] } }, { paymentAllocation: { isNot: null } }],
     }),
@@ -570,22 +588,42 @@ guestOrders.use(
   }),
 );
 guestOrders.use(json({ limit: "1kb", inflate: false }));
-guestOrders.post(["/confirmation", "/tracking"], async (req, res) => {
+guestOrders.post(["/confirmation", "/tracking", "/access", "/history"], async (req, res) => {
   const body = z.strictObject({ orderNumber: id }).safeParse(req.body);
   const deny = () => {
     res.status(404).json(unavailable);
   };
   const auth = req.get("Authorization");
   if (!body.success || !empty.safeParse(req.query).success || !auth) return deny();
+  const path = req.path.toLowerCase().replace(/\/$/, "");
+  const history = path === "/history";
+  const issue = path === "/access";
+  if (history) {
+    const expires = historyExpiry(body.data.orderNumber, auth);
+    if (!expires) return deny();
+    if (expires <= Date.now()) {
+      res.status(410).json(unavailable);
+      return;
+    }
+  }
   const o = await read(async (tx) => {
     const ref = await tx.order.findUnique({
       where: { orderNumber: body.data.orderNumber },
       select: { id: true },
     });
-    if (!ref || !hasPaymentAccess(ref.id, auth)) return null;
-    return tx.order.findUnique({ where: { id: ref.id }, include });
+    if (!ref || (!history && !hasPaymentAccess(ref.id, auth))) return null;
+    return tx.order.findUnique({ where: { id: ref.id }, include: { ...include, items: {include: {
+      productVariant: {select: {product: {select: {isActive:true, images: {orderBy: {sortOrder:"asc"}, take:1, select:{imageUrl:true}}}}}}
+    }}} });
   });
   if (!o?.shippingService) return deny();
+  if ((history || issue) && (o.guestAccessRevokedAt || !paid(o) || index(o) < 0)) return deny();
+  if (issue) {
+    const token = issueHistory(o.orderNumber, o.paymentAllocation!.allocatedAt);
+    if (!token) return deny();
+    res.json({ token });
+    return;
+  }
   const identity = { orderId: o.id, orderNumber: o.orderNumber, shippingServiceId: service(o) };
   if (!paid(o) || index(o) < 0) {
     res.json({
@@ -600,37 +638,36 @@ guestOrders.post(["/confirmation", "/tracking"], async (req, res) => {
     orderStatus: "CONFIRMED",
     reconciliationStatus: "CLEAR",
   };
-  if (req.path.toLowerCase().startsWith("/confirmation")) {
-    res.json({
-      success: true,
-      data: {
-        ...common,
-        currency: "INR",
-        totalPaise: o.totalPaise,
-        subtotalPaise: o.subtotalPaise,
-        shippingFeePaise: o.shippingFeePaise,
-        taxPaise: o.taxPaise,
-        items: o.items.map(
-          ({
-            productVariantId,
-            productName,
-            sku,
-            variantLabel,
-            unitPricePaise,
-            quantity,
-            lineTotalPaise,
-          }) => ({
-            productVariantId,
-            productName,
-            sku,
-            variantLabel,
-            unitPricePaise,
-            quantity,
-            lineTotalPaise,
-          }),
-        ),
-      },
-    });
+  const receipt = () => ({
+    currency: "INR",
+    totalPaise: o.totalPaise,
+    subtotalPaise: o.subtotalPaise,
+    shippingFeePaise: o.shippingFeePaise,
+    taxPaise: o.taxPaise,
+    items: o.items.map(
+      ({
+        productVariant,
+        productVariantId,
+        productName,
+        sku,
+        variantLabel,
+        unitPricePaise,
+        quantity,
+        lineTotalPaise,
+      }) => ({
+        ...(history && productVariant?.product.isActive ? {image:productVariant.product.images[0]?.imageUrl} : {}),
+        productVariantId,
+        productName,
+        sku,
+        variantLabel,
+        unitPricePaise,
+        quantity,
+        lineTotalPaise,
+      }),
+    ),
+  });
+  if (path === "/confirmation") {
+    res.json({ success: true, data: { ...common, ...receipt() } });
     return;
   }
   const events = o.fulfilmentEvents.filter((e) => stages.some((s) => s === e.stage));
@@ -638,6 +675,7 @@ guestOrders.post(["/confirmation", "/tracking"], async (req, res) => {
     success: true,
     data: {
       ...common,
+      ...(history ? { ...receipt(), confirmedAt: o.paymentAllocation!.allocatedAt } : {}),
       status: stages[index(o)],
       consignmentNumber: o.shipment?.consignmentNumber ?? null,
       carrier: "India Post",

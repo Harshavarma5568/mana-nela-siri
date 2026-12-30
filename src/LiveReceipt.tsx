@@ -2,12 +2,14 @@
 import {
   readGuestOrder,
   readShipment,
-  stages,
+  customerStages as stages,
   trackingSite,
   type GuestAccess,
   type Receipt,
   type Shipment,
 } from './guestOrder'
+import { formatINR } from './currency'
+import { saveConfirmed } from './orderHistory'
 
 export function guestAccess(origin: string, proof: string): GuestAccess {
   const endpoint =
@@ -47,6 +49,7 @@ export function LiveReceipt({
 }) {
   const [result, set] = useState<string | Shipment>('Checking order...')
   const [attempt, reload] = useState(0)
+  const [saved, notify] = useState('')
   useEffect(() => {
     const controller = new AbortController()
     const signal = AbortSignal.any([
@@ -60,6 +63,17 @@ export function LiveReceipt({
         return 'Order confirmation ' + confirmation
       signal.throwIfAborted()
       onVerified(true)
+      saveConfirmed(
+        origin,
+        receipt.order.orderNumber,
+        access.proof,
+        controller.signal,
+      )
+        .then(() => notify('Saved in My Orders on this browser.'))
+        .catch(() => {
+          if (!controller.signal.aborted)
+            notify('Could not save on this device. Refresh tracking to retry.')
+        })
       const shipment = await readShipment(access, receipt, signal)
       return typeof shipment === 'string' ? 'Tracking ' + shipment : shipment
     }
@@ -76,6 +90,18 @@ export function LiveReceipt({
   return (
     <section>
       <h3>Order and tracking</h3>
+      <p>
+        Shipping{' '}
+        {receipt.review.shippingFeePaise === 0
+          ? 'FREE'
+          : formatINR(receipt.review.shippingFeePaise)}{' '}
+        · Total {formatINR(receipt.review.totalPaise)}
+      </p>
+      {saved && (
+        <p role="status">
+          {saved} <a href="?orders">My Orders</a>
+        </p>
+      )}
       <p role="status">
         {typeof result === 'string' ? (
           result

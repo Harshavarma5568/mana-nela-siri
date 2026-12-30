@@ -1,4 +1,5 @@
 import { useEffect, useState, useRef } from 'react'
+import { ArrowRight, ShieldCheck, Link, Copy, Share2 } from 'lucide-react'
 import {
   livePayment,
   PaymentIssue,
@@ -7,6 +8,7 @@ import {
 } from './paymentApi'
 import { methods, type Reservation, type Result } from './payment'
 import { formatINR } from './currency'
+import { sharedUrl } from './sharedPayment'
 
 type Checkout = new (options: ReturnType<typeof checkoutOptions>) => {
   open(): void
@@ -16,14 +18,21 @@ type Checkout = new (options: ReturnType<typeof checkoutOptions>) => {
 interface GatewayWindow extends Window {
   Razorpay?: Checkout
 }
-// Razorpay can turn desktop UPI into a QR payment. Offer mobile intent only.
-export function checkoutMethods(methods: LiveMethod[], userAgent: string) {
-  return methods.filter(
-    method =>
-      method !== 'upi' || /Android.*Mobile|iPhone|iPod/i.test(userAgent),
-  )
+// Desktop UPI can use the provider's QR flow. Keep the previous
+// intent-only behavior for callers that have not opted in to QR.
+export function checkoutMethods(
+  methods: LiveMethod[],
+  userAgent: string,
+  enableUpiQr = false,
+) {
+  return enableUpiQr
+    ? [...methods]
+    : methods.filter(
+        method =>
+          method !== 'upi' || /Android.*Mobile|iPhone|iPod/i.test(userAgent),
+      )
 }
-function loadCheckout(): Promise<Checkout> {
+export function loadCheckout(): Promise<Checkout> {
   const host = window as GatewayWindow
   if (host.Razorpay) return Promise.resolve(host.Razorpay)
   return new Promise((resolve, reject) => {
@@ -69,28 +78,35 @@ export function gatewayEvents(
   }
 }
 export function checkoutOptions(
-  order: Reservation,
-  session: LiveSession,
+  order: Pick<Reservation, 'amountPaise' | 'currency'>,
+  session: Pick<LiveSession, 'keyId' | 'gatewayOrderId' | 'until'> &
+    ({ method: LiveMethod } | { method: 'checkout'; allowedMethods: LiveMethod[] }),
   handler: (value: unknown) => void,
   ondismiss: () => void,
+  enableUpiQr = false,
 ) {
   const { method } = session
+  const allowed = session.method === 'checkout' ? session.allowedMethods : [session.method]
+  if (!allowed.length) throw new Error('Payment unavailable')
   return {
     key: session.keyId,
     order_id: session.gatewayOrderId,
     amount: order.amountPaise,
     currency: order.currency,
     name: 'Mana Nela Siri',
+    ...(enableUpiQr ? { theme: { color: '#775D38' } } : {}),
     timeout: Math.floor((session.until - Date.now()) / 1000),
     retry: { enabled: false },
     config: {
       display: {
         blocks: {
           selected: {
-            name: methods[method],
-            instruments: [
-              method === 'upi' ? { method, flows: ['intent'] } : { method },
-            ],
+            name: method === 'checkout' ? 'Payment methods' : methods[method],
+            instruments: allowed.map(method =>
+              method === 'upi'
+                ? { method, flows: (enableUpiQr || session.method === 'checkout') ? ['intent', 'qr'] : ['intent'] }
+                : { method },
+            ),
           },
         },
         sequence: ['block.selected'],
@@ -104,9 +120,10 @@ export function checkoutOptions(
 const notices = {
   loading: 'Checking payment availability...',
   unavailable: 'Payment unavailable. Keep your order reference for support.',
-  ready: 'Choose a payment method.',
+  ready: 'Choose your payment method securely in Razorpay.',
   starting: 'Preparing secure checkout...',
   retry: 'Unable to start checkout. Retry the same request.',
+  shared: 'Payment link ready. After payment, check the status here.',
   pending: 'Payment pending. Check status before taking any further action.',
   checking: 'Checking payment...',
   cancelled: 'Checkout cancelled. Check for a delayed payment.',
@@ -134,12 +151,36 @@ export function LivePayment({
   const [api] = useState(() => livePayment(origin, order))
   const [available, setAvailable] = useState<LiveMethod[]>([])
   const [state, setState] = useState<State>('loading')
-  const [selected, setSelected] = useState<LiveMethod>()
   const [session, setSession] = useState<LiveSession>()
+  const [link, setLink] = useState('')
+  const [shareNotice, setShareNotice] = useState('')
   const region = useRef<HTMLElement>(null)
   const controller = useRef<AbortController | null>(null)
   const gateway = useRef<InstanceType<Checkout> | null>(null)
   const busy = useRef(false)
+  const confirmedCallback = useRef(onConfirmed)
+  useEffect(() => { confirmedCallback.current = onConfirmed }, [onConfirmed])
+  useEffect(() => {
+    if (!link || !session) return
+    const poll = new AbortController()
+    const timer = window.setInterval(() => {
+      if (busy.current || poll.signal.aborted) return
+      busy.current = true
+      void api.check(session, poll.signal).then(result => {
+        if (poll.signal.aborted) return
+        if (result === 'confirmed') {
+          setState(result)
+          confirmedCallback.current()
+        } else if (result === 'reconciliation' || result === 'expired') {
+          setState(result)
+          window.clearInterval(timer)
+        }
+      }).catch(() => {
+        // The visible status button remains available after transient errors.
+      }).finally(() => { busy.current = false })
+    }, 5000)
+    return () => { window.clearInterval(timer); poll.abort() }
+  }, [api, link, session])
   useEffect(() => {
     const current = new AbortController()
     controller.current = current
@@ -147,8 +188,9 @@ export function LivePayment({
       .capabilities(current.signal)
       .then(list => {
         if (current.signal.aborted) return
-        setAvailable(list)
-        setState(list.length ? 'ready' : 'unavailable')
+        const options = checkoutMethods(list, navigator.userAgent, true)
+        setAvailable(options)
+        setState(options.length ? 'ready' : 'unavailable')
       })
       .catch(() => {
         if (!current.signal.aborted) setState('unavailable')
@@ -175,17 +217,16 @@ export function LivePayment({
       busy.current = false
     }
   }
-  async function start(method: LiveMethod) {
+  async function start() {
     const signal = controller.current!.signal
-    if (busy.current || expired || session || Date.now() >= order.until) return
+    if (busy.current || expired || session || Date.now() >= order.until || !available.length) return
     busy.current = true
-    setSelected(method)
     setState('starting')
     let opened = false
     try {
       const Checkout = await loadCheckout()
       signal.throwIfAborted()
-      const active = await api.start(method, signal)
+      const active = await api.start('checkout', signal)
       signal.throwIfAborted()
       const dialog = region.current?.closest('dialog')
       if (!dialog || active.until - Date.now() < 1000)
@@ -208,7 +249,7 @@ export function LivePayment({
         },
       )
       const instance = new Checkout(
-        checkoutOptions(order, active, events.success, events.dismiss),
+        checkoutOptions(order, active, events.success, events.dismiss, true),
       )
       instance.on('payment.failed', events.failure)
       gateway.current = instance
@@ -229,39 +270,115 @@ export function LivePayment({
       if (!opened) busy.current = false
     }
   }
+  async function prepareShare() {
+    const signal = controller.current!.signal
+    if (busy.current || expired || session || Date.now() >= order.until || !available.length) return
+    busy.current = true
+    setState('starting')
+    try {
+      const active = await api.start('checkout', signal)
+      const token = await api.share(active, signal)
+      if (signal.aborted) return
+      setLink(sharedUrl(window.location.origin, import.meta.env.BASE_URL, token))
+      setSession(active)
+      setState('shared')
+    } catch (error) {
+      if (!signal.aborted) setState(error instanceof PaymentIssue ? error.state : 'retry')
+    } finally {
+      busy.current = false
+    }
+  }
+  function copyLink() {
+    if (Date.now() >= order.until || !link) return
+    void navigator.clipboard?.writeText(link).then(
+      () => setShareNotice('Payment link copied.'),
+      () => setShareNotice('Select the link below to copy it.'),
+    )
+    if (!navigator.clipboard) setShareNotice('Select the link below to copy it.')
+  }
+  function shareLink() {
+    if (Date.now() >= order.until || !link || !navigator.share) return
+    void navigator.share({ title: 'Mana Nela Siri · Payment request', url: link }).catch(() => {
+      setShareNotice('You can copy the link instead.')
+    })
+  }
   const closed = expired && !session
+  const canChoose = !closed && !session && available.length > 0 &&
+    (state === 'ready' || state === 'retry')
+
   return (
-    <section ref={region} aria-label="Payment">
-      <p>
-        Closing checkout or refreshing loses guest access. Save your order
-        reference. If debited, do not pay again.
+    <section ref={region} aria-label="Payment" className="mns-live-payment">
+      <div className="mns-payment-total">
+        <div>
+          <span>Amount payable</span>
+          <strong>{formatINR(order.amountPaise)}</strong>
+        </div>
+        <span className="mns-payment-secure">
+          <ShieldCheck size={18} aria-hidden="true" />
+          Secure checkout
+        </span>
+      </div>
+
+      <p className="mns-payment-status" role="status" data-state={closed ? 'expired' : state}>
+        {closed ? notices.expired : notices[state]}
       </p>
-      <p role="status">{closed ? notices.expired : notices[state]}</p>
-      {!closed &&
-        (state === 'ready' || state === 'retry') &&
-        available
-          .filter(m => !selected || selected === m)
-          .map(m => (
-            <button
-              key={m}
-              type="button"
-              className="primary-button"
-              onClick={() => void start(m)}
-            >
-              {selected ? 'Retry ' : ''}
-              {methods[m]} &middot; {formatINR(order.amountPaise)}
-            </button>
-          ))}
+
+      {canChoose && (
+        <button
+          type="button"
+          className="primary-button mns-payment-pay"
+          onClick={() => void start()}
+        >
+          <span>{state === 'retry' ? 'Retry secure checkout' : 'Pay securely · ' + formatINR(order.amountPaise)}</span>
+          <ArrowRight size={18} aria-hidden="true" />
+        </button>
+      )}
+
+      {canChoose && (
+        <button type="button" className="mns-share-pay" onClick={() => void prepareShare()}>
+          <Link size={18} aria-hidden="true" />
+          <span><strong>Share payment link</strong><small>Let someone else pay for this order</small></span>
+        </button>
+      )}
+
+      {link && !expired && ['shared', 'pending', 'checking'].includes(state) && (
+        <div className="mns-share-panel">
+          <label>Payment link
+            <input readOnly value={link} onFocus={event => event.currentTarget.select()} />
+          </label>
+          <div className="mns-share-actions">
+            <button type="button" onClick={copyLink}><Copy size={16} aria-hidden="true" /> Copy link</button>
+            {typeof navigator.share === 'function' && (
+              <button type="button" onClick={shareLink}><Share2 size={16} aria-hidden="true" /> Share link</button>
+            )}
+          </div>
+          <p>Valid only while your stock reservation is active. Share only with someone you trust.</p>
+          {['127.0.0.1', 'localhost', '[::1]'].includes(window.location.hostname) &&
+            <p>Local test link: other devices cannot open it until the storefront is deployed.</p>}
+          <p role="status">{shareNotice}</p>
+        </div>
+      )}
+
       {session && state !== 'confirmed' && (
         <button
           type="button"
-          className="text-button"
+          className="text-button mns-payment-check"
           disabled={state === 'checking'}
           onClick={() => void check(session)}
         >
           Check payment status
         </button>
       )}
+
+      <div className="mns-payment-footer">
+        <ShieldCheck size={16} aria-hidden="true" />
+        <span>Secure payment via Razorpay</span>
+      </div>
+      <p className="mns-payment-help">
+        Keep your order reference. Closing checkout or refreshing loses guest
+        access. If debited, check payment status or contact support before
+        paying again.
+      </p>
     </section>
   )
 }

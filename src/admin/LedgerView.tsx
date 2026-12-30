@@ -61,7 +61,7 @@ function Preview({
   const subtotal = o.items.reduce((sum, i) => sum + i.units * i.unitPaise, 0)
   return (
     <div className="ledger-detail">
-      <strong>Owner WhatsApp preview · Verified payment for {o.id}</strong>
+      <strong>Paid order preview · Verified payment for {o.id}</strong>
       <p>
         {o.customer} · {o.phone}
         <br />
@@ -201,7 +201,9 @@ export function LedgerView({
       ) : (
         results && (
           <Panel
-            title={notifications ? 'Owner WhatsApp' : 'Razorpay transactions'}
+            title={
+              notifications ? 'Notification preview' : 'Razorpay transactions'
+            }
             aside={
               results.length + (results.length === 1 ? ' record' : ' records')
             }

@@ -8,25 +8,26 @@ import { Fields, Fulfil, PreferencesForm, type Row } from './BusinessRecords'
 const routes = {
   Orders: 'operations',
   Payments: 'payments',
-  WhatsApp: 'notifications',
   Reports: 'reports',
   Settings: 'settings',
   Audit: 'audit',
 }
 type Section = keyof typeof routes
 type Props = { section: Section; api: OwnerApi }
-const statuses = [
-  'CONFIRMED',
-  'PROCESSING',
-  'PACKED',
-  'SHIPPED',
-  'DELIVERED',
-  'PENDING_PAYMENT',
-  'PAYMENT_REVIEW',
-  'CANCELLED',
-  'PAYMENT_FAILED',
-  'REFUNDED',
-]
+const statuses = {
+  NEW: 'New Orders',
+  PACKED: 'Packed / Ready to Dispatch',
+  SHIPPED: 'Dispatched',
+  DELIVERED: 'Delivered',
+}
+const labels: Record<string, string> = {
+  awaiting_packing: 'New Order',
+  packing: 'New Order',
+  ready_for_dispatch: 'Packed',
+  dispatched: 'Dispatched',
+  in_transit: 'Dispatched',
+  delivered: 'Delivered',
+}
 function identifier(id: unknown) {
   return text(id) && /^[\w-]{1,128}$/.test(id)
 }
@@ -80,10 +81,8 @@ export function Business({ section, api }: Props) {
             : stock,
         }
       }
-      if (orders || section === 'WhatsApp') {
+      if (orders) {
         if (response.status !== 200) throw Error()
-        if (section === 'WhatsApp' && Array.isArray(response.data))
-          return { data: response.data }
         if (!record(response.data)) throw Error()
         return response.data
       }
@@ -146,9 +145,7 @@ export function Business({ section, api }: Props) {
   const rows = data?.orders ?? data?.rows ?? data?.data
   const list = Array.isArray(rows) ? rows.filter(record) : []
   const next =
-    section === 'Payments' || section === 'WhatsApp'
-      ? page < 9999 && list.length > 0
-      : !!data?.nextPage
+    section === 'Payments' ? page < 9999 && list.length > 0 : !!data?.nextPage
   return (
     <Panel
       title={
@@ -200,9 +197,11 @@ export function Business({ section, api }: Props) {
                       new URLSearchParams(filter).get('status') ?? ''
                     }
                   >
-                    <option value="">All</option>
-                    {statuses.map(s => (
-                      <option key={s}>{s}</option>
+                    <option value="">All Orders</option>
+                    {Object.entries(statuses).map(([s, title]) => (
+                      <option key={s} value={s}>
+                        {title}
+                      </option>
                     ))}
                   </select>
                 </label>
@@ -256,12 +255,6 @@ export function Business({ section, api }: Props) {
                   )}
               </form>
             )}
-            {section === 'WhatsApp' && (
-              <p>
-                Sending disabled. Retry only queues eligible notices for later
-                processing.
-              </p>
-            )}
             {section === 'Payments' && (
               <p>
                 Review notes are audited. They cannot settle or refund payments.
@@ -305,7 +298,7 @@ export function Business({ section, api }: Props) {
                     row.orderId,
                     row.customer,
                     Array.isArray(row.history)
-                      ? String(row.history.at(-1)?.stage ?? '')
+                      ? labels[String(row.history.at(-1)?.stage)]
                       : row.stage,
                     row.state,
                     row.status,
@@ -315,8 +308,35 @@ export function Business({ section, api }: Props) {
                     .filter(text)
                     .join(' · ') || 'Record ' + (i + 1)}
                 </summary>
-                <Fields value={row} />
-                {orders && identifier(row.id) && (
+                {orders && queue ? (
+                  <>
+                    <Fields
+                      value={{
+                        payment: row.payment,
+                        items: row.items,
+                        phone: row.phone,
+                        address: row.address,
+                        pin: row.pin,
+                        shippingPaise: row.shippingPaise,
+                        totalPaise: row.totalPaise,
+                        parcel: row.parcel,
+                        shipment: row.shipment,
+                      }}
+                    />
+                    <details>
+                      <summary>Advanced details</summary>
+                      {identifier(row.id) && (
+                        <button onClick={() => open('orders/' + row.id)}>
+                          Full order details
+                        </button>
+                      )}
+                      <Fields value={row} />
+                    </details>
+                  </>
+                ) : (
+                  <Fields value={row} />
+                )}
+                {orders && !queue && identifier(row.id) && (
                   <button onClick={() => open('orders/' + row.id)}>
                     Full order details
                   </button>
@@ -350,22 +370,6 @@ export function Business({ section, api }: Props) {
                     </form>
                   </>
                 )}
-                {section === 'WhatsApp' &&
-                  row.retryable === true &&
-                  identifier(row.orderId) &&
-                  Number.isSafeInteger(row.version) && (
-                    <button
-                      onClick={() =>
-                        void perform('notifications/retry', {
-                          orderId: row.orderId,
-                          version: row.version,
-                          key: crypto.randomUUID(),
-                        })
-                      }
-                    >
-                      Queue retry
-                    </button>
-                  )}
               </details>
             ))}
             <button disabled={page === 1} onClick={() => setPage(page - 1)}>

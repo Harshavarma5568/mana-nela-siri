@@ -13,10 +13,11 @@ export const methods = {
   link: 'Shareable payment link',
 } as const
 export type Method = keyof typeof methods
-export type Session = {
+export type PaymentMode = Method | 'checkout'
+export type Session<M extends PaymentMode = Method> = {
   gatewayOrderId: string
   serverTime: number
-  method: Method
+  method: M
   expiresAt: number
   until: number
   reference: string
@@ -28,9 +29,9 @@ export type Result =
   | 'expired'
   | 'reconciliation'
   | 'confirmed'
-export type PaymentSource = {
+export type PaymentSource<M extends PaymentMode = Method> = {
   initiate: (
-    request: { orderId: string; method: Method; key: string },
+    request: { orderId: string; method: M; key: string },
     signal: AbortSignal,
   ) => Promise<unknown>
   status: (
@@ -69,14 +70,14 @@ export function envelope(value: unknown, order: Reservation) {
   return { data, serverTime }
 }
 
-export async function initiate(
-  source: PaymentSource,
+export async function initiate<M extends PaymentMode>(
+  source: PaymentSource<M>,
   order: Reservation,
-  method: Method,
+  method: M,
   key: string,
   signal: AbortSignal,
-): Promise<Session> {
-  if (!Object.hasOwn(methods, method) || Date.now() >= order.until)
+): Promise<Session<M>> {
+  if ((method !== 'checkout' && !Object.hasOwn(methods, method)) || Date.now() >= order.until)
     return invalid()
   signal.throwIfAborted()
   const start = Date.now()

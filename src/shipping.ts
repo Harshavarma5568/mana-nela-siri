@@ -1,4 +1,4 @@
-import { validPin } from './delivery'
+import { validPin, validPlace } from './delivery'
 
 export const services = {
   standard: 'India Post Parcel',
@@ -18,8 +18,22 @@ type Option = { serviceId: Service } & (
       expiresAt: number
     }
 )
-export type ShippingChoice = Extract<Option, { available: true }>
-export type Quote = { options: Option[]; serverTime: number }
+export type ShippingChoice = Extract<Option, { available: true }> & {
+  offices?: string[]
+}
+const reasons = {
+  PIN_NOT_LISTED: 'PIN not found in the postal directory. Check the digits.',
+  TARIFF_UNVERIFIED: 'Shipping rates have not been verified for this PIN.',
+  UNSUPPORTED: 'No service supports this destination or parcel.',
+}
+export type Quote = {
+  message?: string
+  offices?: string[]
+  city: string
+  state: string
+  options: Option[]
+  serverTime: number
+}
 export type QuoteSource = (
   request: QuoteRequest,
   signal: AbortSignal,
@@ -80,7 +94,7 @@ function decodeOption(value: unknown): Option {
     !quoteId.trim() ||
     typeof shippingFeePaise !== 'number' ||
     !Number.isSafeInteger(shippingFeePaise) ||
-    shippingFeePaise <= 0 ||
+    shippingFeePaise < 0 ||
     unavailableReason !== null
   )
     return invalid()
@@ -105,7 +119,7 @@ export async function requestQuote(
   signal.throwIfAborted()
   if (!record(body) || body.success !== true || !record(body.data))
     return invalid()
-  const { destination, serverTime, options } = body.data
+  const { destination, city, state, serverTime, options } = body.data
   if (
     destination !== request.pincode ||
     !Array.isArray(options) ||
@@ -120,7 +134,41 @@ export async function requestQuote(
       decoded[0].quoteId === decoded[1].quoteId)
   )
     return invalid()
-  return { serverTime: timestamp(serverTime), options: decoded }
+  if (
+    decoded.some(option => option.available) &&
+    (typeof city !== 'string' ||
+      !validPlace(city) ||
+      typeof state !== 'string' ||
+      !validPlace(state))
+  )
+    return invalid()
+  const { reason, offices } = body.data
+  return {
+    ...(typeof reason === 'string' && Object.hasOwn(reasons, reason)
+      ? { message: reasons[reason as keyof typeof reasons] }
+      : {}),
+    ...(Array.isArray(offices)
+      ? {
+          offices: offices.flatMap((office: unknown) =>
+            record(office) &&
+            typeof office.name === 'string' &&
+            typeof office.district === 'string' &&
+            typeof office.state === 'string'
+              ? [
+                  [office.name, office.district, office.state]
+                    .map(value => value.trim())
+                    .filter(value => value && !/^(NA|N\/A|NULL)$/i.test(value))
+                    .join(', '),
+                ]
+              : [],
+          ),
+        }
+      : {}),
+    city: typeof city === 'string' ? city.trim() : '',
+    state: typeof state === 'string' ? state.trim() : '',
+    serverTime: timestamp(serverTime),
+    options: decoded,
+  }
 }
 
 // Refresh the whole set at the earliest expiry so selection never mixes quote versions.
@@ -160,6 +208,36 @@ export function apiQuote(origin: string): QuoteSource {
       throw new Error('Shipping request failed')
     }
 
-    return response.json()
+    const body: unknown = await response.json()
+    if (!record(body) || body.success !== true || !record(body.data))
+      return invalid()
+    const data = body.data
+    // Older APIs expose the destination only through the serviceability route.
+    if (
+      'city' in data ||
+      'state' in data ||
+      data.destination !== request.pincode ||
+      !validPin(request.pincode) ||
+      !Array.isArray(data.options) ||
+      !data.options.some(option => record(option) && option.available === true)
+    )
+      return body
+
+    const lookup = await fetch(
+      new URL(`/api/shipping/check/${request.pincode}`, base),
+      { signal, credentials: 'omit', cache: 'no-store', redirect: 'error' },
+    )
+    if (!lookup.ok) return invalid()
+    const result: unknown = await lookup.json()
+    if (
+      !record(result) ||
+      result.success !== true ||
+      !record(result.data) ||
+      result.data.serviceable !== true ||
+      result.data.pincode !== request.pincode
+    )
+      return invalid()
+    const { city, state } = result.data
+    return { ...body, data: { ...data, city, state } }
   }
 }
