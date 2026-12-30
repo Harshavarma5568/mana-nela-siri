@@ -125,7 +125,18 @@ model CatalogueRevision {
   revision Int @default(0)
 }
 
+model ImageUpload {
+  url String @id
+  key String @unique
+  ready Boolean @default(false)
+  expires DateTime? @db.Timestamptz(3)
+  @@index([expires])
+}
+
 model Category {
+  description String @default("")
+  seoTitle String @default("")
+  seoDescription String @default("")
   id String @id @default(cuid())
   name String
   slug String @unique

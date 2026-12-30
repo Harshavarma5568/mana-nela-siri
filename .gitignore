@@ -41,3 +41,5 @@ _original-scaffold-backup/
 *.p12
 *.dump
 *.sql.gz
+
+/backend/product-uploads/

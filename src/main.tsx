@@ -1,6 +1,6 @@
 ﻿import React from 'react'
 import ReactDOM from 'react-dom/client'
-import CinematicIntro, { shouldPlayIntro } from './components/CinematicIntro'
+import OpeningLogo, { shouldShowLogo } from './components/OpeningLogo'
 import App from './App'
 import { commerceConfig } from './catalogueApi'
 import { ApiStore } from './ApiStore'
@@ -81,7 +81,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
         ) : (
           <p role="alert">Catalogue configuration unavailable.</p>
         )}
-        {shouldPlayIntro() && <CinematicIntro />}
+        {shouldShowLogo() && <OpeningLogo />}
       </>
     )}
   </React.StrictMode>,

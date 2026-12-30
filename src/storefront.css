@@ -1,3 +1,28 @@
+.opening-logo[open] {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  overflow: hidden;
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+
+.opening-logo::backdrop {
+  background: transparent;
+}
+
+.opening-logo img {
+  width: min(64vw, 320px);
+  max-height: 70dvh;
+  object-fit: contain;
+}
+
 .store-theme {
   --paper: #f7f2e7;
   --grain: #e1d9b8;

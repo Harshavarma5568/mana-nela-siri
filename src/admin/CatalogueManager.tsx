@@ -3,6 +3,8 @@ import { Plus } from 'lucide-react'
 import { Panel, Notice } from './components'
 import { CatalogueEditor, MoveButtons, type Editor } from './CatalogueEditor'
 import {
+  actionLabels,
+  statusLabels,
   allowed,
   Conflict,
   InvalidEdit,
@@ -18,20 +20,40 @@ import { InventoryEditor, type StockEditor } from './InventoryEditor'
 const pageSize = 8
 function Products({
   data,
+  busy,
+  run,
+  variants,
   edit,
 }: {
   data: Snapshot
+  busy: boolean
+  run: (command: Command) => void
+  variants: (id: string) => void
   edit: (editor: Editor) => void
 }) {
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState('')
   const [status, setStatus] = useState('')
   const [page, setPage] = useState(0)
+  const categories = new Map(
+    [...data.categories, ...(data.archivedCategories ?? [])].map(c => [
+      c.id,
+      c,
+    ]),
+  )
+  const term = query.trim().toLowerCase()
+  const skuMatches = new Set(
+    data.inventory.rows
+      .filter(row => term && row.sku.toLowerCase().includes(term))
+      .map(row => row.productId),
+  )
   const rows = data.products.filter(
     p =>
       (!category || p.categoryId === category) &&
-      (!status || p.status === status) &&
-      p.name.toLowerCase().includes(query.trim().toLowerCase()),
+      (status ? p.status === status : p.status !== 'Archived') &&
+      (p.name.toLowerCase().includes(term) ||
+        categories.get(p.categoryId)?.name.toLowerCase().includes(term) ||
+        skuMatches.has(p.id)),
   )
   const pages = Math.max(1, Math.ceil(rows.length / pageSize))
   const current = Math.min(page, pages - 1)
@@ -42,7 +64,7 @@ function Products({
           Search
           <input
             type="search"
-            placeholder="Product name"
+            placeholder="Name, category or SKU"
             value={query}
             onChange={event => {
               setPage(0)
@@ -76,9 +98,11 @@ function Products({
               setStatus(event.target.value)
             }}
           >
-            <option value="">All statuses</option>
+            <option value="">All current products</option>
             {statuses.map(s => (
-              <option key={s}>{s}</option>
+              <option key={s} value={s}>
+                {statusLabels[s]}
+              </option>
             ))}
           </select>
         </label>
@@ -93,7 +117,7 @@ function Products({
             role="region"
             aria-label="Products"
           >
-            <table>
+            <table className="cm-products">
               <thead>
                 <tr>
                   <th>Product</th>
@@ -119,10 +143,15 @@ function Products({
                         </div>
                       </th>
                       <td>
-                        {data.categories.find(c => c.id === p.categoryId)?.name}
+                        {categories.get(p.categoryId)?.name}
+                        {!categories.get(p.categoryId)?.visible && (
+                          <small>Hidden from store</small>
+                        )}
                       </td>
                       <td>
-                        <span data-status={p.status}>{p.status}</span>
+                        <span data-status={p.status}>
+                          {statusLabels[p.status]}
+                        </span>
                       </td>
                       <td>
                         <div
@@ -130,25 +159,38 @@ function Products({
                           role="group"
                           aria-label={p.name}
                         >
-                          {p.status === 'Archived' ? (
-                            'Read only'
-                          ) : (
-                            <button
-                              onClick={() =>
-                                edit({ kind: 'product', product: p })
-                              }
-                            >
-                              Edit
-                            </button>
+                          {p.status !== 'Archived' && (
+                            <>
+                              <button
+                                disabled={busy}
+                                onClick={() =>
+                                  edit({ kind: 'product', product: p })
+                                }
+                              >
+                                Edit
+                              </button>
+                              <button
+                                disabled={busy}
+                                onClick={() => variants(p.id)}
+                              >
+                                Variants & stock
+                              </button>
+                            </>
                           )}
                           {allowed(p.status).map(action => (
                             <button
                               key={action}
-                              onClick={() =>
-                                edit({ kind: 'status', product: p, action })
-                              }
+                              disabled={busy}
+                              onClick={() => {
+                                if (
+                                  action === 'Archive' ||
+                                  action === 'Publish'
+                                )
+                                  edit({ kind: 'status', product: p, action })
+                                else run({ kind: 'status', id: p.id, action })
+                              }}
                             >
-                              {action}
+                              {actionLabels[action]}
                             </button>
                           ))}
                         </div>
@@ -188,6 +230,7 @@ export function CatalogueManager({
   manageVariants: (id: string) => void
   section: 'Products' | 'Categories' | 'Inventory'
   client: {
+    upload?: import('./productImages').Upload
     request: PreviewCatalogue['request']
     simulate?: PreviewCatalogue['simulate']
     movements?: import('./ownerApi').OwnerApi['movements']
@@ -257,7 +300,10 @@ export function CatalogueManager({
       if (error instanceof Conflict)
         setProblem({
           message:
-            'Save conflict. Check for duplicate values or changed stock. Reload before editing again.',
+            error.message ||
+            (section === 'Categories'
+              ? 'Categories changed or this category is in use. Reload before trying again.'
+              : 'Save conflict. Check for duplicate values or changed stock. Reload before editing again.'),
           conflict: true,
         })
       else if (error instanceof InvalidEdit)
@@ -387,8 +433,14 @@ export function CatalogueManager({
           edit={stock}
         />
       ) : products ? (
-        data.categories.length ? (
-          <Products data={data} edit={edit} />
+        data.categories.length || data.products.length ? (
+          <Products
+            data={data}
+            edit={edit}
+            busy={busy}
+            run={run}
+            variants={manageVariants}
+          />
         ) : (
           <Notice
             title="Create a category first"
@@ -396,48 +448,102 @@ export function CatalogueManager({
           />
         )
       ) : (
-        <Panel title="Category order">
-          {!data.categories.length && <p>No categories yet.</p>}
-          {data.categories.map((c, index) => (
-            <div key={c.id} className="cm-category">
-              <div>
-                <strong>{c.name}</strong>
-                <small>
-                  {data.products.filter(p => p.categoryId === c.id).length}{' '}
-                  products · {c.visible ? 'Visible' : 'Hidden'}
-                </small>
-              </div>
-              <div className="cm-actions">
-                {!client.simulate && (
+        <Panel title="Categories">
+          {!data.categories.length && !data.archivedCategories?.length && (
+            <p>No categories yet.</p>
+          )}
+          {data.categories.map((c, index) => {
+            const count = data.products.filter(
+              p => p.categoryId === c.id && p.status !== 'Archived',
+            ).length
+            return (
+              <div key={c.id} className="cm-category">
+                <div>
+                  <strong>{c.name}</strong>
+                  <small>
+                    {count} products · {c.visible ? 'Enabled' : 'Disabled'}
+                  </small>
+                  {count > 0 && (
+                    <small>
+                      Move or delete all products before deleting this category.
+                    </small>
+                  )}
+                </div>
+                <div className="cm-actions">
                   <button
-                    disabled={
-                      busy || data.products.some(p => p.categoryId === c.id)
-                    }
+                    disabled={busy || count > 0}
                     onClick={() => {
-                      if (window.confirm('Archive ' + c.name + '?'))
+                      if (
+                        window.confirm(
+                          'Delete ' + c.name + '? You can restore it later.',
+                        )
+                      )
                         void run({ kind: 'archiveCategory', id: c.id })
                     }}
                   >
-                    Archive
+                    Delete
                   </button>
-                )}
-                <MoveButtons
-                  name={c.name}
-                  index={index}
-                  count={data.categories.length}
-                  move={direction =>
-                    void run({ kind: 'move', id: c.id, direction })
-                  }
-                />
-                <button
-                  disabled={busy}
-                  onClick={() => edit({ kind: 'category', category: c })}
-                >
-                  Edit
-                </button>
+                  <button
+                    disabled={busy}
+                    onClick={() =>
+                      void run(
+                        c.visible
+                          ? {
+                              kind: 'category',
+                              id: c.id,
+                              value: {
+                                name: c.name,
+                                slug: c.slug,
+                                visible: false,
+                              },
+                            }
+                          : { kind: 'restoreCategory', id: c.id },
+                      )
+                    }
+                  >
+                    {c.visible ? 'Disable' : 'Enable'}
+                  </button>
+                  <MoveButtons
+                    name={c.name}
+                    index={index}
+                    count={data.categories.length}
+                    move={direction =>
+                      void run({ kind: 'move', id: c.id, direction })
+                    }
+                  />
+                  <button
+                    disabled={busy}
+                    onClick={() => edit({ kind: 'category', category: c })}
+                  >
+                    Edit
+                  </button>
+                </div>
               </div>
-            </div>
-          ))}
+            )
+          })}
+          {!!data.archivedCategories?.length && (
+            <>
+              <h2>Deleted categories</h2>
+              {data.archivedCategories.map(c => (
+                <div key={c.id} className="cm-category">
+                  <div>
+                    <strong>{c.name}</strong>
+                    <small>Deleted</small>
+                  </div>
+                  <div className="cm-actions">
+                    <button
+                      disabled={busy}
+                      onClick={() =>
+                        void run({ kind: 'restoreCategory', id: c.id })
+                      }
+                    >
+                      Restore and enable
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </>
+          )}
         </Panel>
       )}
       {stockEditor && (
@@ -454,6 +560,7 @@ export function CatalogueManager({
       {editor && (
         <CatalogueEditor
           live={!client.simulate}
+          upload={client.upload}
           data={data}
           editor={editor}
           close={() => edit()}

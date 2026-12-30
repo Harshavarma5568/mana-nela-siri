@@ -1,3 +1,5 @@
+import type { Upload } from './productImages'
+import { managedImage } from '../managedImage'
 import { managementAdapter } from './managementAdapter'
 import { decodeSession } from './session'
 import { record, text, Conflict, InvalidEdit } from './validation'
@@ -44,6 +46,41 @@ export function ownerApi(origin: string, expired: () => void) {
       }
       throw new AccessDenied()
     }
+    if (path === 'catalogue' && response.status === 409) {
+      const result: unknown = await response.json().catch(() => null)
+      if (record(result)) {
+        switch (result.error) {
+          case 'CATEGORY_IN_USE':
+            throw new Conflict(
+              'Move or delete all products in this category first, including drafts and disabled products.',
+            )
+          case 'RESTORE_CATEGORY_FIRST':
+            throw new Conflict(
+              'Restore the deleted category first, then restore this product.',
+            )
+          case 'CATEGORY_DISABLED':
+            throw new Conflict(
+              'This category is hidden or deleted. Reload Categories to restore and enable it.',
+            )
+          case 'CATEGORY_NAME_TAKEN':
+            throw new Conflict(
+              'This category name is already in use. Choose another name or edit the existing category.',
+            )
+          case 'CATEGORY_SLUG_TAKEN':
+            throw new Conflict(
+              'This category URL is already in use. Reopen Add category to generate another URL.',
+            )
+          case 'CATEGORY_URL_FIXED':
+            throw new Conflict(
+              'The existing category URL must be preserved. Reload Categories.',
+            )
+          case 'CATEGORY_DUPLICATE':
+            throw new Conflict(
+              'This category name or URL is already in use. Check hidden and deleted categories.',
+            )
+        }
+      }
+    }
     if (response.status === 409 || response.status === 404) throw new Conflict()
     if (response.status === 400)
       throw new InvalidEdit(
@@ -61,7 +98,47 @@ export function ownerApi(origin: string, expired: () => void) {
     if (!record(result)) throw Error()
     return result
   }
+  const publicImage = (path: string) =>
+    path.startsWith('/product-uploads/') ? origin + path : path
+  const upload: Upload = (file, progress) =>
+    new Promise((resolve, reject) => {
+      if (!csrf) return reject(Error('Sign in again to upload.'))
+      const xhr = new XMLHttpRequest()
+      xhr.open('POST', origin + '/api/admin/images')
+      xhr.withCredentials = true
+      xhr.setRequestHeader('X-Admin-CSRF', csrf)
+      xhr.setRequestHeader('Content-Type', file.type)
+      xhr.responseType = 'json'
+      xhr.timeout = 90000
+      xhr.upload.onprogress = e => {
+        if (e.lengthComputable) progress(Math.round((100 * e.loaded) / e.total))
+      }
+      xhr.onerror = xhr.ontimeout = () =>
+        reject(Error('Upload interrupted. Check your connection and retry.'))
+      xhr.onload = () => {
+        const path: unknown = xhr.response?.imageUrl
+        if (
+          xhr.status === 201 &&
+          typeof path === 'string' &&
+          managedImage(path)
+        )
+          return resolve(publicImage(path))
+        reject(
+          Error(
+            [401, 403].includes(xhr.status)
+              ? 'Sign in again to upload.'
+              : xhr.status === 429
+                ? 'Image service busy. Retry shortly.'
+                : [413, 422].includes(xhr.status)
+                  ? 'Choose a valid still JPEG, PNG or WebP up to 5 MiB, 24 MP and 8192 pixels per side.'
+                  : 'Image storage unavailable. Retry later.',
+          ),
+        )
+      }
+      xhr.send(file)
+    })
   return {
+    upload,
     send,
     async csv(kind: string, range: string, signal: AbortSignal) {
       if (
@@ -142,7 +219,11 @@ export function ownerApi(origin: string, expired: () => void) {
             id,
             altText,
             sortOrder,
-            imageUrl: '/' + imageUrl.slice(import.meta.env.BASE_URL.length),
+            imageUrl: managedImage(imageUrl)
+              ? imageUrl.startsWith(origin + '/product-uploads/')
+                ? imageUrl.slice(origin.length)
+                : imageUrl
+              : '/' + imageUrl.slice(import.meta.env.BASE_URL.length),
           }),
         )
         body = {
@@ -155,6 +236,14 @@ export function ownerApi(origin: string, expired: () => void) {
         for (const p of result.data.products) {
           if (!record(p) || !Array.isArray(p.images)) throw Error()
           for (const image of p.images) {
+            if (
+              record(image) &&
+              text(image.imageUrl) &&
+              managedImage(image.imageUrl)
+            ) {
+              image.imageUrl = publicImage(image.imageUrl)
+              continue
+            }
             if (
               !record(image) ||
               !text(image.imageUrl) ||

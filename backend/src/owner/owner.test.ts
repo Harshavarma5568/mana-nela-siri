@@ -272,6 +272,9 @@ test("catalogue and inventory require owner, approved origin and CSRF", async ()
   for (const path of ["catalogue", "inventory", "products", "products/a", "inventory/movements"])
     await call(path, 401);
   const { cookie, data } = await login();
+  await call("images",401,{});
+  await call("images",403,{},cookie,"wrong");
+  await call("images",422,{},cookie,data.csrfToken);
   await call("catalogue", 403, {}, cookie, "wrong");
   await call("catalogue", 403, {}, cookie, data.csrfToken, "https://invalid.test");
   await call("inventory?limit=101", 400, undefined, cookie);
@@ -330,13 +333,19 @@ test("mock owner transport, publication, inventory, conflicting checkout and rol
       }
       return original.$queryRaw(sql, key);
     },
+    imageUpload: {
+      updateMany: ({where}:{where:{url:string;ready?:boolean}}) => ({
+        count: where.url===uploaded && where.ready===true?1:0
+      })
+    },
+    productImage: { count: () => 1 },
     catalogueRevision: {
       findUniqueOrThrow: () => ({ revision: state.revision }),
       update: () => state.revision++,
     },
     category: {
       findMany: () =>
-        state.categories.filter((c) => !c.archived).sort((a, b) => a.sortOrder - b.sortOrder),
+        [...state.categories].sort((a, b) => a.sortOrder - b.sortOrder),
       findFirst: ({ where }: any) => state.categories.find((c) => c.id === where.id && !c.archived),
       create: ({ data }: any) => {
         const row = { ...data, id: "c" + state.categories.length };
@@ -352,7 +361,7 @@ test("mock owner transport, publication, inventory, conflicting checkout and rol
     product: {
       count: ({ where }: any) =>
         state.products.filter(
-          (p) => p.categoryId === where.categoryId && (!where.isActive || p.isActive),
+          (p) => p.categoryId === where.categoryId && p.status !== where.status?.not,
         ).length,
       findUnique: ({ where }: any) => state.products.find((p) => p.id === where.id),
       findFirst: ({ where }: any) => {
@@ -360,7 +369,7 @@ test("mock owner transport, publication, inventory, conflicting checkout and rol
         return p && aggregate(p);
       },
       findMany: ({ where }: any) =>
-        state.products.filter((p) => !where?.isActive || p.isActive).map(aggregate),
+        state.products.filter((p) => !where?.isActive || (p.isActive && (!where.category || aggregate(p).category?.visible))).map(aggregate),
       create: ({ data }: any) => {
         unique(!state.products.some((p) => p.slug === data.slug));
         const row = { ...data, id: "p", images: data.images.create };
@@ -425,7 +434,36 @@ test("mock owner transport, publication, inventory, conflicting checkout and rol
   await send({ ...category, id: "c0", value: { ...category.value, name: "Oils" } });
   await send({ kind: "category", value: { name: "New", slug: "new", visible: true } });
   assert.equal((await send({ kind: "move", id: "c1", direction: -1 })).categories[0].id, "c1");
-  await send({ kind: "archiveCategory", id: "c1" });
+  const archived = await send({ kind: "archiveCategory", id: "c1" });
+  assert.equal(archived.categories.length, 1);
+  assert.equal(archived.archivedCategories[0].id, "c1");
+  async function duplicate(name: string, slug: string, reason: string) {
+    const revision = state.revision;
+    const command = { kind: "category", value: { name, slug, visible: true } };
+    const response = await call("catalogue", 409, { revision, command }, cookie, data.csrfToken);
+    assert.equal(response.data.error, reason);
+    assert.equal(state.revision, revision);
+  }
+  await duplicate(" NEW ", "new-draft", "CATEGORY_DISABLED");
+  await duplicate("Different", "new", "CATEGORY_SLUG_TAKEN");
+  await duplicate("OILS", "other", "CATEGORY_NAME_TAKEN");
+  const honey = { name: "Honey", slug: "honey-test", visible: true };
+  await send({ kind: "category", value: honey });
+  await send({ kind: "archiveCategory", id: "c2" });
+  await duplicate(" honey ", "honey-second", "CATEGORY_DISABLED");
+  const restore = { kind: "restoreCategory", id: "c2" };
+  await send(restore, 409, state.revision - 1);
+  const recovered = await send(restore);
+  assert.equal(recovered.categories[1].id, "c2");
+  assert.equal(recovered.categories[1].slug, honey.slug);
+  assert.equal(recovered.categories[1].visible, true);
+  assert.equal(state.audit.at(-1).action, "CATALOGUE_RESTORECATEGORY");
+  await send(restore, 409);
+  await send({ kind: "category", id: "c2", value: { ...honey, visible: false } });
+  await duplicate("Honey", "honey-third", "CATEGORY_DISABLED");
+  await send(restore);
+  assert.equal(state.categories.length, 3);
+  const uploaded = "https://images.example.org/products/12345678-1234-4321-8765-123456789abc.webp";
   const image = { id: "photo", imageUrl: "/optimized/oil.webp", sortOrder: 0, altText: "Bottle" };
   const value = {
     name: "Oil",
@@ -438,6 +476,7 @@ test("mock owner transport, publication, inventory, conflicting checkout and rol
   };
   const product = { kind: "product", value };
   for (const imageUrl of [
+    uploaded.replace("images.example.org","other.test"),
     "https://other.test/x.webp",
     "//evil",
     "data:image/png;base64,AAA",
@@ -446,6 +485,13 @@ test("mock owner transport, publication, inventory, conflicting checkout and rol
     await send({ ...product, value: { ...value, images: [{ ...image, imageUrl }] } }, 400);
   await send({ ...product, value: { ...value, seoTitle: "<script>" } }, 400);
   assert.equal((await send(product)).products[0].status, "Draft");
+  const primary = { ...image, id: "new", imageUrl: uploaded };
+  const combined = [primary, { ...image, sortOrder: 1 }];
+  const edit = { ...product, id: "p" };
+  await send({ ...edit, value: { ...value, images: [...combined].reverse() } }, 400);
+  const saved = await send({ ...edit, value: { ...value, images: combined } });
+  assert.deepEqual(saved.products[0].images, combined);
+  await send(edit);
   await send(product, 409);
   await send({ kind: "archiveCategory", id: "c0" }, 409);
   const status = (action: string, code = 200) => send({ kind: "status", id: "p", action }, code);
@@ -497,7 +543,10 @@ test("mock owner transport, publication, inventory, conflicting checkout and rol
   await send({ ...product, id: "p", value: { ...value, images: [{ ...image, altText: "" }] } }, 400);
   await send({ ...product, id: "p", value: { ...value, seoTitle: "Test oil" } });
   assert.equal((await listActiveProducts()).length, 1);
-  await send({ ...category, id: "c0", value: { ...category.value, visible: false } }, 409);
+  await send({ ...category, id: "c0", value: { ...category.value, visible: false } });
+  assert.equal((await listActiveProducts()).length, 0);
+  await send({ kind: "restoreCategory", id: "c0" });
+  assert.equal((await listActiveProducts()).length, 1);
   const add = {
     kind: "adjust",
     variantId: "v0",
@@ -530,9 +579,48 @@ test("mock owner transport, publication, inventory, conflicting checkout and rol
   await status("Unpublish");
   assert.equal((await listActiveProducts()).length, 0);
   await status("Republish");
+  assert.equal((await listActiveProducts()).length, 1);
   await status("Archive");
   await status("Publish", 409);
   assert.equal((await listActiveProducts()).length, 0);
+  await send({ kind: "archiveCategory", id: "c0" });
+  await status("Restore", 409);
+  await send({ kind: "restoreCategory", id: "c0" });
+  assert.equal((await status("Restore")).products[0].status, "Draft");
+  await status("Restore", 409);
   assert.deepEqual(state.orders, [{ unitPricePaise: 100 }]);
   assert.deepEqual(state.holds, [{ productVariantId: "v0", quantity: 2 }]);
+});
+
+test("cleanup protects shared images and retries unsuccessful deletes", async () => {
+  const {cleanUploads} = await import("./uploads.js");
+  const rows = ["shared", "expired"].map(key => ({key,url:"/"+key}));
+  const deleted:string[] = [];
+  let failed = true;
+  const adapter = {
+    url:(key:string)=>"/"+key,
+    put:async()=>{},
+    remove:async(key:string)=>{
+      assert.equal(key,"expired");
+      if(failed) throw Error("storage offline");
+    }
+  };
+  const tx = {
+    imageUpload:{
+      findMany:()=>rows,
+      updateMany:()=>({count:1}),
+      update:()=>({}),
+      deleteMany:({where}:{where:{url:string}})=>deleted.push(where.url)
+    },
+    productImage:{count:({where}:{where:{imageUrl:string}})=>Number(where.imageUrl==="/shared")}
+  };
+  const previous = {...db};
+  try{
+    Object.assign(db, tx, {$transaction:(work:(client:typeof tx)=>unknown)=>work(tx)});
+    await assert.rejects(cleanUploads(adapter), /storage offline/);
+    assert.deepEqual(deleted,[]);
+    failed=false;
+    await cleanUploads(adapter);
+    assert.deepEqual(deleted,["/expired"]);
+  }finally{Object.assign(db,previous)}
 });

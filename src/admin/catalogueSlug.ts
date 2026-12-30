@@ -19,8 +19,7 @@ export function catalogueIdentity(
       .replace(/\p{M}/gu, '')
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-+|-+$/g, '') || kind
-  // Archived categories are not in the owner snapshot. A per-draft key
-  // avoids reusing their URLs without changing the backend contract.
+  // Keep the same URL across retries of a new draft.
   const key = kind === 'category' && categoryKey ? '-' + categoryKey : ''
   const used = new Set(rows.map(row => row.slug))
   for (let index = 1; ; index++) {

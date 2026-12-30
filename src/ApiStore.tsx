@@ -1,3 +1,4 @@
+import { CatalogueSeo } from './CatalogueSeo'
 import { Profiles, usePublicSettings } from './publicSettings'
 import { useEffect, useState } from 'react'
 import { ArrowLeft, ArrowRight, Search, ShoppingBag } from 'lucide-react'
@@ -202,14 +203,17 @@ function CatalogueView({
     )
   if (detail)
     return (
-      <ProductDetail
-        product={result[0]}
-        cart={cart}
-        refresh={items => {
-          const updated = items.find(p => p.slug === detail)
-          setResult(updated ? [updated] : 'unavailable')
-        }}
-      />
+      <>
+        <CatalogueSeo item={result[0]} />
+        <ProductDetail
+          product={result[0]}
+          cart={cart}
+          refresh={items => {
+            const updated = items.find(p => p.slug === detail)
+            setResult(updated ? [updated] : 'unavailable')
+          }}
+        />
+      </>
     )
   const onOpen = (id: string) => {
     const product = result.find(p => p.id === id)
@@ -227,6 +231,7 @@ function CatalogueView({
   )
   return (
     <section className="collection-screen">
+      {activeCategory && <CatalogueSeo item={activeCategory} />}
       <div className="showroom-heading">
         <h1>Our collection</h1>
       </div>
@@ -369,7 +374,9 @@ export function ApiStore({ origin }: { origin: string }) {
               className="mns-owner-login"
               href={import.meta.env.BASE_URL + 'admin'}
             >
-              <span role="img" aria-label="Owner login">&#x1FA94;</span>
+              <span role="img" aria-label="Owner login">
+                &#x1FA94;
+              </span>
             </a>
             <SocialLinks />
           </footer>

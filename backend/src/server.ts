@@ -1,3 +1,4 @@
+import { cleanUploads } from "./owner/uploads.js";
 import app from "./app.js";
 import { env } from "./config/env.js";
 import { prisma } from "./config/prisma.js";
@@ -6,6 +7,17 @@ const server = app.listen({ port: env.PORT, ...(process.env.MNS_LOCAL_ONLY === "
   console.log(`MANA NELA SIRI API listening on port ${env.PORT}`);
   console.log(`Environment: ${env.NODE_ENV}`);
 });
+
+const cleanupInterval = 60 * 60 * 1000;
+async function sweep() {
+  try {
+    await cleanUploads();
+  } catch {
+    console.error("Image cleanup unavailable");
+  }
+  setTimeout(sweep, cleanupInterval).unref();
+}
+if (process.env.IMAGE_STORAGE_PROVIDER) void sweep();
 
 let isShuttingDown = false;
 

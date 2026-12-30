@@ -225,7 +225,7 @@ export function Inventory({
                         </span>
                         <small>
                           {p.status === 'Archived'
-                            ? 'Archived'
+                            ? 'Deleted'
                             : row.active
                               ? 'Enabled'
                               : 'Disabled'}

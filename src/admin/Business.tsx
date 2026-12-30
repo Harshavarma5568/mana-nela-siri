@@ -3,7 +3,8 @@ import { Panel } from './components'
 import { today } from './orders'
 import type { OwnerApi } from './ownerApi'
 import { Conflict, InvalidEdit, record, text } from './validation'
-import { Fields, Fulfil, PreferencesForm, type Row } from './BusinessRecords'
+import { Fields, PreferencesForm, type Row } from './BusinessRecords'
+import { OrderBoard } from './OrderBoard'
 
 const routes = {
   Orders: 'operations',
@@ -19,14 +20,6 @@ const statuses = {
   PACKED: 'Packed / Ready to Dispatch',
   SHIPPED: 'Dispatched',
   DELIVERED: 'Delivered',
-}
-const labels: Record<string, string> = {
-  awaiting_packing: 'New Order',
-  packing: 'New Order',
-  ready_for_dispatch: 'Packed',
-  dispatched: 'Dispatched',
-  in_transit: 'Dispatched',
-  delivered: 'Delivered',
 }
 function identifier(id: unknown) {
   return text(id) && /^[\w-]{1,128}$/.test(id)
@@ -130,12 +123,15 @@ export function Business({ section, api }: Props) {
           error instanceof Conflict
             ? 'Record changed or no longer eligible. Refresh before retrying.'
             : error instanceof InvalidEdit
-              ? 'Check the fields and date range. Use official social profile URLs.'
+              ? target === 'operations'
+                ? 'Check the submitted fields and try again.'
+                : 'Check the fields and date range. Use official social profile URLs.'
               : body
                 ? 'Outcome uncertain. Check history before resubmitting.'
                 : 'Export unavailable. Try a shorter range.',
         )
-        if (body && !(error instanceof InvalidEdit)) refresh()
+        if (body && target !== 'operations' && !(error instanceof InvalidEdit))
+          refresh()
       }
     } finally {
       pending.current = null
@@ -290,88 +286,72 @@ export function Business({ section, api }: Props) {
         ) : Array.isArray(rows) ? (
           <div key={key}>
             {!list.length && <p>No matching records on this page.</p>}
-            {list.map((row, i) => (
-              <details key={i}>
-                <summary>
-                  {[
-                    row.id,
-                    row.orderId,
-                    row.customer,
-                    Array.isArray(row.history)
-                      ? labels[String(row.history.at(-1)?.stage)]
-                      : row.stage,
-                    row.state,
-                    row.status,
-                    row.action,
-                    row.createdAt,
-                  ]
-                    .filter(text)
-                    .join(' · ') || 'Record ' + (i + 1)}
-                </summary>
-                {orders && queue ? (
-                  <>
-                    <Fields
-                      value={{
-                        payment: row.payment,
-                        items: row.items,
-                        phone: row.phone,
-                        address: row.address,
-                        pin: row.pin,
-                        shippingPaise: row.shippingPaise,
-                        totalPaise: row.totalPaise,
-                        parcel: row.parcel,
-                        shipment: row.shipment,
-                      }}
-                    />
-                    <details>
-                      <summary>Advanced details</summary>
-                      {identifier(row.id) && (
-                        <button onClick={() => open('orders/' + row.id)}>
-                          Full order details
-                        </button>
-                      )}
-                      <Fields value={row} />
-                    </details>
-                  </>
-                ) : (
+            {orders && queue ? (
+              <OrderBoard
+                rows={list}
+                revision={data.revision}
+                save={perform}
+                open={open}
+                busy={busy}
+              />
+            ) : (
+              list.map((row, i) => (
+                <details key={i}>
+                  <summary>
+                    {[
+                      row.id,
+                      row.orderId,
+                      row.customer,
+                      row.stage,
+                      row.state,
+                      row.status,
+                      row.action,
+                      row.createdAt,
+                    ]
+                      .filter(text)
+                      .join(' · ') || 'Record ' + (i + 1)}
+                  </summary>
                   <Fields value={row} />
-                )}
-                {orders && !queue && identifier(row.id) && (
-                  <button onClick={() => open('orders/' + row.id)}>
-                    Full order details
-                  </button>
-                )}
-                {orders && queue && (
-                  <Fulfil row={row} revision={data.revision} save={perform} />
-                )}
-                {section === 'Payments' && identifier(row.paymentId) && (
-                  <>
-                    <button onClick={() => open('payments/' + row.paymentId)}>
-                      Payment history
+                  {orders && identifier(row.id) && (
+                    <button onClick={() => open('orders/' + row.id)}>
+                      Full order details
                     </button>
-                    <form
-                      onSubmit={e => {
-                        e.preventDefault()
-                        void perform('payments/' + row.paymentId + '/review', {
-                          reason: new FormData(e.currentTarget).get('reason'),
-                        })
-                      }}
-                    >
-                      <label>
-                        Review action
-                        <select required name="reason" defaultValue="">
-                          <option value="">Select</option>
-                          <option>INVESTIGATING</option>
-                          <option>ESCALATED</option>
-                          <option>CHECKED_RECORDS</option>
-                        </select>
-                      </label>
-                      <button>Record review note</button>
-                    </form>
-                  </>
-                )}
-              </details>
-            ))}
+                  )}
+
+                  {section === 'Payments' && identifier(row.paymentId) && (
+                    <>
+                      <button onClick={() => open('payments/' + row.paymentId)}>
+                        Payment history
+                      </button>
+                      <form
+                        onSubmit={e => {
+                          e.preventDefault()
+                          void perform(
+                            'payments/' + row.paymentId + '/review',
+                            {
+                              reason: new FormData(e.currentTarget).get(
+                                'reason',
+                              ),
+                            },
+                          )
+                        }}
+                      >
+                        <label>
+                          Review action
+                          <select required name="reason" defaultValue="">
+                            <option value="">Select</option>
+                            <option>INVESTIGATING</option>
+                            <option>ESCALATED</option>
+                            <option>CHECKED_RECORDS</option>
+                          </select>
+                        </label>
+                        <button>Record review note</button>
+                      </form>
+                    </>
+                  )}
+                </details>
+              ))
+            )}
             <button disabled={page === 1} onClick={() => setPage(page - 1)}>
               Previous
             </button>{' '}

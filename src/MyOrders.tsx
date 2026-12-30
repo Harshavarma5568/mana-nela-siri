@@ -1,3 +1,4 @@
+import { managedImage } from './managedImage'
 import { useEffect, useState } from 'react'
 import { formatINR } from './currency'
 import { customerStages as stages, trackingSite } from './guestOrder'
@@ -81,12 +82,17 @@ function OrderCard({
             {result.items.map((item, index) => (
               <li key={index}>
                 {typeof item.image === 'string' &&
-                  /^\/optimized\/[\w-]+\.webp$/.test(item.image) && (
+                  (/^\/optimized\/[\w-]+\.webp$/.test(item.image) ||
+                    managedImage(item.image)) && (
                     <img
                       width="56"
                       height="56"
                       alt=""
-                      src={import.meta.env.BASE_URL + item.image.slice(1)}
+                      src={
+                        managedImage(item.image)
+                          ? new URL(item.image, origin).href
+                          : import.meta.env.BASE_URL + item.image.slice(1)
+                      }
                     />
                   )}{' '}
                 {item.productName} · {item.variantLabel} × {item.quantity} —{' '}

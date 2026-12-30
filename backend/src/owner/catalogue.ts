@@ -1,3 +1,4 @@
+import {expiry} from "./uploads.js";
 import { Prisma, type ProductVariant } from "@prisma/client";
 import { Router } from "express";
 import { z } from "zod";
@@ -10,7 +11,7 @@ const text = (max: number) =>
     .string()
     .trim()
     .max(max)
-    .regex(/^[^\x00-\x1f\x7f<>]*$/);
+    .regex(/^[\x20-\x7e\x80-\uffff]*$/).regex(/^[^<>]*$/);
 const base = {
   name: text(120).min(1),
   slug: z
@@ -20,7 +21,7 @@ const base = {
 };
 const image = z.strictObject({
   id,
-  imageUrl: z.string().regex(/^\/optimized\/[\w-]{1,160}\.webp$/),
+  imageUrl: z.string().max(512).regex(/^(?:\/optimized\/[\w-]{1,160}|(?:\/product-uploads|https:\/\/[a-zA-Z0-9.-]+\/products)\/[a-f0-9-]{36})\.webp$/),
   altText: text(240).nullable(),
   sortOrder: z.int().nonnegative(),
 });
@@ -33,7 +34,7 @@ const content = z.strictObject({
     .string()
     .trim()
     .max(5000)
-    .regex(/^[^<>\x00-\x08\x0b\x0c\x0e-\x1f]*$/),
+    .regex(/^[\t\r\n\x20-\uffff]*$/).regex(/^[^<>]*$/),
   // The first image is primary, matching the public catalogue.
   images: z
     .array(image)
@@ -67,14 +68,15 @@ const command = z.discriminatedUnion("kind", [
   z.strictObject({
     kind: z.literal("category"),
     id: id.optional(),
-    value: z.strictObject({ ...base, visible: z.boolean() }),
+    value: z.strictObject({ ...base, visible: z.boolean(), description: content.shape.description.optional(), seoTitle: text(100).optional(), seoDescription: text(320).optional() }),
   }),
   z.strictObject({ kind: z.literal("archiveCategory"), id }),
+  z.strictObject({ kind: z.literal("restoreCategory"), id }),
   z.strictObject({ kind: z.literal("move"), id, direction: z.literal([-1, 1]) }),
   z.strictObject({
     kind: z.literal("status"),
     id,
-    action: z.enum(["Publish", "Republish", "Unpublish", "Archive"]),
+    action: z.enum(["Publish", "Republish", "Unpublish", "Archive", "Restore"]),
   }),
   z.strictObject({
     kind: z.literal("adjust"),
@@ -88,7 +90,7 @@ const command = z.discriminatedUnion("kind", [
 const change = z.strictObject({ revision: z.int().min(0).max(2147483646), command });
 type Command = z.infer<typeof command>;
 class Rejected extends Error {
-  constructor(readonly status = 409) {
+  constructor(readonly status = 409, readonly reason?: string) {
     super();
   }
 }
@@ -98,22 +100,44 @@ function ensure(ok: unknown, status = 409): asserts ok {
 
 const categories = (tx: Tx) =>
   tx.category.findMany({
-    where: { archived: false },
     orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
   });
 async function editCategory(
   tx: Tx,
-  c: Extract<Command, { kind: "category" | "move" | "archiveCategory" }>,
+  c: Extract<Command, { kind: "category" | "move" | "archiveCategory" | "restoreCategory" }>,
 ) {
-  const list = await categories(tx);
+  const all = await categories(tx);
+  const list = all.filter(row => !row.archived);
+  const append = (list.at(-1)?.sortOrder ?? -1) + 1;
+  if (c.kind === "restoreCategory") {
+    const row = all.find(item => item.id === c.id);
+    ensure(row, 404);
+    ensure(row.archived || !row.visible);
+    // Archived positions can be reused. Hidden categories keep their existing position.
+    await tx.category.update({
+      where: { id: row.id },
+      data: { archived: false, visible: true, ...(row.archived ? { sortOrder: append } : {}) },
+    });
+    return row.id;
+  }
+  if (c.kind === "category") {
+    // Both unique indexes include archived records. Check under the catalogue lock.
+    const others = all.filter(row => row.id !== c.id);
+    const match = others.find(row => row.name.trim().toLowerCase() === c.value.name.toLowerCase());
+    if (match) throw new Rejected(409,
+      match.archived || !match.visible ? "CATEGORY_DISABLED" : "CATEGORY_NAME_TAKEN");
+    if (others.some(row => row.slug === c.value.slug))
+      throw new Rejected(409, "CATEGORY_SLUG_TAKEN");
+  }
   if (c.kind === "category" && !c.id) {
     return (
-      await tx.category.create({ data: { ...c.value, sortOrder: (list.at(-1)?.sortOrder ?? -1) + 1 } })
+      await tx.category.create({ data: { ...c.value, sortOrder: append } })
     ).id;
   }
   const index = list.findIndex((row) => row.id === c.id);
   const row = list[index];
   ensure(row, 404);
+  if (c.kind === "category" && c.value.slug !== row.slug) throw new Rejected(409, "CATEGORY_URL_FIXED");
   if (c.kind === "move") {
     const adjacent = list[index + c.direction];
     ensure(adjacent, 400);
@@ -121,13 +145,9 @@ async function editCategory(
     await tx.category.update({ where: { id: adjacent.id }, data: { sortOrder: row.sortOrder } });
     await tx.category.update({ where: { id: row.id }, data: { sortOrder: target } });
   } else {
-    if (c.kind === "archiveCategory" || !c.value.visible) {
-      ensure(
-        !(await tx.product.count({
-          where: { categoryId: row.id, ...(c.kind === "category" ? { isActive: true } : {}) },
-        })),
-      );
-    }
+    if (c.kind === "archiveCategory" && await tx.product.count({
+      where: { categoryId: row.id, status: { not: "Archived" } },
+    })) throw new Rejected(409, "CATEGORY_IN_USE");
     await tx.category.update({
       where: { id: row.id },
       data: c.kind === "category" ? c.value : { visible: false, archived: true },
@@ -138,14 +158,29 @@ async function editCategory(
 
 async function editProduct(tx: Tx, c: Extract<Command, { kind: "product" | "variant" | "status" }>) {
   const productId = c.kind === "variant" ? c.productId : c.id;
-  const current = productId && (await tx.product.findUnique({ where: { id: productId } }));
-  if (productId) ensure(current && current.status !== "Archived");
+  const current = productId && (await tx.product.findUnique({ where: { id: productId }, include: { images: true } }));
+  if (productId) {
+    ensure(current);
+    const restoring = c.kind === "status" && c.action === "Restore";
+    ensure((current.status === "Archived") === restoring);
+    if (restoring && !await tx.category.findFirst({
+      where: { id: current.categoryId, archived: false },
+    })) throw new Rejected(409, "RESTORE_CATEGORY_FIRST");
+  }
   const version = { catalogueVersion: { increment: 1 } };
   let entityId: string;
   let parent: string;
   if (c.kind === "product") {
     const { images, ...data } = c.value;
     ensure(await tx.category.findFirst({ where: { id: data.categoryId, archived: false } }), 400);
+    for (const { imageUrl: url } of images) {
+      if (url.startsWith("/optimized/")) continue;
+      const attached = await tx.imageUpload.updateMany({
+        where: { url, ready: true },
+        data: { expires: null },
+      });
+      ensure(attached.count === 1, 400);
+    }
     const create = images;
     const product = c.id
       ? await tx.product.update({
@@ -155,6 +190,14 @@ async function editProduct(tx: Tx, c: Extract<Command, { kind: "product" | "vari
       : await tx.product.create({
           data: { ...data, status: "Draft", isActive: false, images: { create } },
         });
+    if (current) {
+      for (const { imageUrl: url } of current.images) {
+        if (url.startsWith("/optimized/") || images.some(image => image.imageUrl === url)) continue;
+        if (!await tx.productImage.count({ where: { imageUrl: url } })) {
+          await tx.imageUpload.updateMany({ where: { url }, data: { expires: expiry() } });
+        }
+      }
+    }
     parent = entityId = product.id;
   } else if (c.kind === "variant") {
     const { active, packedWeightGrams, ...rest } = c.value;
@@ -168,10 +211,15 @@ async function editProduct(tx: Tx, c: Extract<Command, { kind: "product" | "vari
     ).id;
   } else {
     ensure(current);
-    const transitions = { Publish: "Draft", Republish: "Unpublished", Unpublish: "Published" };
-    ensure(c.action === "Archive" || current.status === transitions[c.action]);
-    const status =
-      c.action === "Archive" ? "Archived" : c.action === "Unpublish" ? "Unpublished" : "Published";
+    const transitions = {
+      Publish: { from: "Draft", to: "Published" },
+      Unpublish: { from: "Published", to: "Unpublished" },
+      Republish: { from: "Unpublished", to: "Published" },
+      Archive: { from: current.status, to: "Archived" },
+      Restore: { from: "Archived", to: "Draft" },
+    };
+    const { from, to: status } = transitions[c.action];
+    ensure(current.status === from);
     parent = entityId = c.id;
     await tx.product.update({
       where: { id: parent },
@@ -188,6 +236,8 @@ async function editProduct(tx: Tx, c: Extract<Command, { kind: "product" | "vari
     },
   });
   if (live) {
+    // Existing published items remain editable while their category hides them.
+    const sameCategory = c.kind !== "status" && current && current.categoryId === live.categoryId;
     ensure(
       content.safeParse({
         name: live.name,
@@ -203,7 +253,7 @@ async function editProduct(tx: Tx, c: Extract<Command, { kind: "product" | "vari
           sortOrder,
         })),
       }).success &&
-        live.category.visible &&
+        (live.category.visible || sameCategory) &&
         !live.category.archived &&
         live.description?.trim() &&
         live.images.length &&
@@ -321,7 +371,7 @@ async function apply(tx: Tx, input: z.infer<typeof change>, actor: string) {
   ensure(current.revision === revision);
   let entityId: string;
   if (c.kind === "adjust") entityId = await adjust(tx, c, actor, revision + 1);
-  else if (c.kind === "category" || c.kind === "move" || c.kind === "archiveCategory")
+  else if (c.kind === "category" || c.kind === "move" || c.kind === "archiveCategory" || c.kind === "restoreCategory")
     entityId = await editCategory(tx, c);
   else entityId = await editProduct(tx, c);
   await tx.catalogueRevision.update({ where: singleton, data: { revision: { increment: 1 } } });
@@ -402,11 +452,13 @@ async function snapshot(tx: Tx) {
       variantIds: variants.map((v) => v.id),
     }),
   );
+  const all = await categories(tx);
   return {
     revision,
     products,
     suggestedCapacitiesMl: [1000, 2000, 5000],
-    categories: await categories(tx),
+    categories: all.filter(row => !row.archived),
+    archivedCategories: all.filter(row => row.archived),
     inventory: { rows, movements },
   };
 }
@@ -458,7 +510,7 @@ catalogue.get(["/products", "/inventory"], async (req, res) => {
     categoryId,
     status,
     ...(q && {
-      OR: [{ name: contains }, { slug: contains }, { variants: { some: { sku: contains } } }],
+      OR: [{ name: contains }, { category: { name: contains } }, { slug: contains }, { variants: { some: { sku: contains } } }],
     }),
   };
   const bounds = { skip: (page - 1) * limit, take: limit };
@@ -501,7 +553,7 @@ catalogue.get("/inventory/movements", async (req, res) => {
   );
   res.json({ page, limit, data });
 });
-catalogue.use(((error, _req, res, next) => {
+catalogue.use(((error, req, res, next) => {
   const status =
     error instanceof Rejected
       ? error.status
@@ -511,10 +563,16 @@ catalogue.use(((error, _req, res, next) => {
           ? 409
           : undefined;
   if (!status) return next(error);
+  let reason = error instanceof Rejected ? error.reason : undefined;
+  if (error?.code === "P2002" && req.body?.command?.kind === "category") {
+    const target = String(error.meta?.target ?? "");
+    reason = /slug/i.test(target) ? "CATEGORY_SLUG_TAKEN"
+      : /name/i.test(target) ? "CATEGORY_NAME_TAKEN" : "CATEGORY_DUPLICATE";
+  }
   res
     .status(status)
     .json({
       status,
-      error: status === 409 ? "CONFLICT" : status === 404 ? "NOT_FOUND" : "INVALID_INPUT",
+      error: reason ?? (status === 409 ? "CONFLICT" : status === 404 ? "NOT_FOUND" : "INVALID_INPUT"),
     });
 }) satisfies import("express").ErrorRequestHandler);

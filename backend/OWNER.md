@@ -72,3 +72,17 @@ Use shared edge limits for multiple replicas and configure trust only for
 known proxy hops. Benchmark Argon2id (64 MiB, three passes, one lane) under
 expected concurrency. See [OWASP password storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)
 and [CSRF guidance](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html).
+
+## Category recovery
+
+The authenticated catalogue snapshot separates archivedCategories from categories. Hidden categories stay in categories with visible set to false. Both names (trimmed and case-insensitive) and URL slugs remain reserved after archival.
+
+In Categories, choose Enable for a disabled entry or Restore and enable under Deleted categories. Adding a matching name also offers recovery. The restoreCategory command uses the existing ID and catalogue revision, preserves the slug and product links, and writes an audit entry. Archived entries return at the end of the list. Reload after a revision conflict before retrying.
+
+## Product visibility and recovery
+
+Add product saves a draft. Add images and variants, adjust stock, then publish. Disable and Enable retain the product ID and stock. Delete preserves order references and removes the product from the current list. Select Deleted in the status filter and choose Restore draft to review it before publishing again.
+
+Disabling a category hides its navigation and products while preserving publication settings. Move or delete every current product before deleting a category. If both were deleted, restore the category first. The API retains the existing Unpublished and Archived storage values for disabled and deleted products.
+
+See [catalogue image setup and automatic SEO](../docs/catalogue-images-seo.md) for storage configuration, optional overrides and release checks.

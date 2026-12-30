@@ -1,9 +1,15 @@
 import type { Content } from './management'
 
+export type Upload = (
+  file: File,
+  progress: (percent: number) => void,
+) => Promise<string>
 export const imageTypes = ['image/jpeg', 'image/png', 'image/webp']
 export const maxImageBytes = 5 * 1024 * 1024
 export async function readImage(
   file: File,
+  upload?: Upload,
+  progress: (percent: number) => void = () => {},
 ): Promise<Content['images'][number]> {
   if (!file.size || file.size > maxImageBytes)
     throw Error('Choose a nonempty image up to 5 MiB.')
@@ -20,6 +26,13 @@ export async function readImage(
           starts([87, 69, 66, 80], 8)
   if (!valid)
     throw Error('Choose a JPEG, PNG or WebP file with matching content.')
+  if (upload)
+    return {
+      id: crypto.randomUUID(),
+      imageUrl: await upload(file, progress),
+      altText: '',
+      sortOrder: 0,
+    }
   const imageUrl = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader()
     reader.onload = () => resolve(String(reader.result))

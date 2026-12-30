@@ -253,6 +253,7 @@ function request(stage: string, revision = row.fulfilmentEvents.length) {
       kind: "advance",
       stage,
       date,
+      ...(stage === "delivered" ? { deliveryConfirmed: true } : {}),
       note: "Private note",
       shipment: stage === "dispatched" ? shipment : null,
       ...(stage === "ready_for_dispatch" ? { parcel } : {}),
@@ -270,14 +271,36 @@ test("zero shipping remains eligible only with a matching paid quote and totals"
   row.shippingQuote.shippingFeePaise = 0;
   assert.equal((await submit(request("packing"))).status,200);
 });
-test("missing measurements roll back both paired events", async () => {
+test("board moves without measurements update private tracking and require confirmation", async () => {
+  const send = (stage: string, fields: object) => submit({
+    revision: row.fulfilmentEvents.length, key: stage,
+    change: { kind: "advance", id: orderNumber, stage, note: "Owner update", shipment: null, ...fields },
+  });
+  assert.equal((await send("ready_for_dispatch", { confirmedPair: true })).status, 200);
+  assert.equal(row.fulfilmentEvents[1].date, date);
+  assert.equal((await send("dispatched", { shipment: { number: shipment.number } })).status, 200);
+  assert.equal((await guest("tracking")).body.data.consignmentNumber, shipment.number);
+  assert.equal((await send("delivered", { confirmedPair: true })).status, 409);
+  assert.equal(row.status, "SHIPPED");
+  assert.equal((await send("delivered", { confirmedPair: true, deliveryConfirmed: true })).status, 200);
+  assert.equal((await guest("tracking")).body.data.status, "delivered");
+  assert.deepEqual(row.fulfilmentEvents.map((e: {stage: string}) => e.stage), sequence);
+  assert.equal(row.audit.length, 5);
+  for (const key of Object.keys(parcel)) assert.equal(row.shipment[key] ?? null, null);
+});
+test("packing cannot overwrite actual measurements and dispatch preserves partial records", async () => {
+  await advance(1);
+  row.shipment.lengthMm = 123;
   const input = request("ready_for_dispatch");
+  assert.equal((await submit(input)).status, 409);
   delete input.change.parcel;
-  Object.assign(input.change,{confirmedPair:true});
-  assert.equal((await submit(input)).status,409);
-  assert.equal(row.fulfilmentEvents.length,0);
-  assert.equal(row.shipment,null);
-  assert.equal(row.audit.length,0);
+  assert.equal((await submit(input)).status, 200);
+  const dispatch = request("dispatched");
+  assert.equal((await submit({ ...dispatch, change: {
+    ...dispatch.change, shipment: { number: shipment.number },
+  } })).status, 200);
+  assert.equal(row.shipment.lengthMm, 123);
+  assert.equal(row.shipment.packedWeightGrams ?? null, null);
 });
 test("confirmed pairs preserve each transition and replay safely", async () => {
   for (const stage of ["ready_for_dispatch","dispatched","delivered"]) {
@@ -374,7 +397,7 @@ test("dated updates reject future or pre-allocation dates", async () => {
     assert.equal((await submit(input)).status, 409);
   }
 });
-test("invalid or missing actual measurements cannot produce a packed parcel", async () => {
+test("reject invalid measurements and allow omitted measurements", async () => {
   await advance(1);
   for (const bad of [{ lengthMm: 0 }, { heightMm: -1 }, { widthMm: 0.1 }, { packedWeightGrams: 0 }]) {
     const input = request("ready_for_dispatch");
@@ -383,7 +406,7 @@ test("invalid or missing actual measurements cannot produce a packed parcel", as
   }
   const input = request("ready_for_dispatch");
   delete input.change.parcel;
-  assert.equal((await submit(input)).status, 409);
+  assert.equal((await submit(input)).status, 200);
 });
 test("India Post identifier and dispatch weight must match counter preparation", async () => {
   await advance(2);

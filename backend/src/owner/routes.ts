@@ -1,3 +1,4 @@
+import {uploads} from "./uploads.js";
 import { Router, json, type Request, type RequestHandler, type ErrorRequestHandler } from "express";
 import { rateLimit } from "express-rate-limit";
 import cors from "cors";
@@ -145,6 +146,7 @@ export function adminRouter(policy = ownerPolicy(env)) {
 
   router.use(business);
   router.use(operations);
+  router.use(uploads);
   router.use(catalogue);
   router.use((_req, res) => { res.status(404).json({ status: "unauthorized" }); });
   const safeError: ErrorRequestHandler = (error, _req, res, _next) => {

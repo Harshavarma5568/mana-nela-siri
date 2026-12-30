@@ -82,8 +82,16 @@ function Credentials({
   submit: (data: FormData) => void
 }) {
   return (
-    <div className="oa-auth">
+    <div className={change ? 'oa-auth' : 'oa-auth oa-login'}>
       <Panel title={change ? 'Change password' : 'Owner login'}>
+        {!change && (
+          <div className="oa-brand">
+            <img src={import.meta.env.BASE_URL + 'optimized/logo.webp'} alt="" />
+            <div>
+              Mana Nela Siri<small>Owner admin</small>
+            </div>
+          </div>
+        )}
         <form
           onSubmit={event => {
             event.preventDefault()

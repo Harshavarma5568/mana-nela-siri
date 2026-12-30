@@ -7,6 +7,7 @@ import {
   type InventoryCommand,
 } from './inventory'
 import type { CatalogueProduct } from '../catalogue'
+import { managedImage } from '../managedImage'
 import { slug } from '../catalogueApi'
 
 export const statuses = [
@@ -17,6 +18,9 @@ export const statuses = [
 ] as const
 type Status = (typeof statuses)[number]
 export type Category = {
+  seoTitle?: string
+  seoDescription?: string
+  description?: string
   id: string
   name: string
   slug: string
@@ -38,14 +42,37 @@ export type Snapshot = {
   revision: number
   products: Product[]
   categories: Category[]
+  archivedCategories?: Category[]
 }
-export type Lifecycle = 'Publish' | 'Unpublish' | 'Republish' | 'Archive'
+export type Lifecycle =
+  'Publish' | 'Unpublish' | 'Republish' | 'Archive' | 'Restore'
+const resultingStatus: Record<Lifecycle, Status> = {
+  Publish: 'Published',
+  Republish: 'Published',
+  Unpublish: 'Unpublished',
+  Archive: 'Archived',
+  Restore: 'Draft',
+}
+export const actionLabels: Record<Lifecycle, string> = {
+  Publish: 'Publish',
+  Unpublish: 'Disable',
+  Republish: 'Enable',
+  Archive: 'Delete',
+  Restore: 'Restore draft',
+}
+export const statusLabels: Record<Status, string> = {
+  Published: 'Published',
+  Draft: 'Draft',
+  Unpublished: 'Disabled',
+  Archived: 'Deleted',
+}
 export type Command =
   | InventoryCommand
   | { kind: 'product'; id?: string; value: Content }
   | { kind: 'category'; id?: string; value: Omit<Category, 'id'> }
   | { kind: 'status'; id: string; action: Lifecycle }
   | { kind: 'archiveCategory'; id: string }
+  | { kind: 'restoreCategory'; id: string }
   | { kind: 'move'; id: string; direction: -1 | 1 }
 function validateBase(row: unknown): asserts row is Record<string, unknown> & {
   id: string
@@ -62,6 +89,7 @@ function imageSource(src: unknown) {
   if (!text(src)) return false
   const prefix = import.meta.env.BASE_URL + 'optimized/'
   return (
+    managedImage(src) ||
     (src.startsWith(prefix) &&
       /^[\w-]+\.webp$/.test(src.slice(prefix.length))) ||
     /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(src)
@@ -77,20 +105,29 @@ export function validateSnapshot(value: unknown): asserts value is Snapshot {
       Array.isArray(value.products),
     'Invalid catalogue.',
   )
-  const categories = new Map<string, boolean>()
+  const archived =
+    value.archivedCategories === undefined ? [] : value.archivedCategories
+  requireField(Array.isArray(archived), 'Invalid deleted categories.')
+  const categories = new Set<string>()
+  const categoryIds = new Set<string>()
   const categoryNames = new Set<string>()
   const categorySlugs = new Set<string>()
-  for (const row of value.categories as unknown[]) {
+  for (const [index, row] of (
+    [...value.categories, ...archived] as unknown[]
+  ).entries()) {
     validateBase(row)
     requireField(typeof row.visible === 'boolean', 'Invalid category.')
     const name = row.name.trim().toLowerCase()
     requireField(
-      !categories.has(row.id) &&
+      !categoryIds.has(row.id) &&
         !categoryNames.has(name) &&
         !categorySlugs.has(row.slug),
       'Category name or slug already in use.',
     )
-    categories.set(row.id, row.visible)
+    categoryIds.add(row.id)
+    if (index >= value.categories.length)
+      requireField(!row.visible, 'Deleted category must be hidden.')
+    else categories.add(row.id)
     categoryNames.add(name)
     categorySlugs.add(row.slug)
   }
@@ -100,7 +137,10 @@ export function validateSnapshot(value: unknown): asserts value is Snapshot {
   for (const row of value.products as unknown[]) {
     validateBase(row)
     requireField(
-      text(row.categoryId) && categories.has(row.categoryId),
+      text(row.categoryId) &&
+        (row.status === 'Archived' ? categoryIds : categories).has(
+          row.categoryId,
+        ),
       'Choose an existing category.',
     )
     requireField(
@@ -143,10 +183,6 @@ export function validateSnapshot(value: unknown): asserts value is Snapshot {
     }
     if (row.status === 'Published') {
       requireField(
-        categories.get(row.categoryId),
-        'Published products require a visible category. Unpublish or reassign them first.',
-      )
-      requireField(
         text(row.description) && images.size,
         'Add a description and at least one image before publishing.',
       )
@@ -164,7 +200,7 @@ export function allowed(status: Status): Lifecycle[] {
     case 'Unpublished':
       return ['Republish', 'Archive']
     case 'Archived':
-      return []
+      return ['Restore']
   }
 }
 export function applyEdit(current: Snapshot, command: Command): Snapshot {
@@ -181,11 +217,31 @@ export function applyEdit(current: Snapshot, command: Command): Snapshot {
       requireField(index >= 0, 'Category unavailable.')
       categories[index] = category
     }
+  } else if (command.kind === 'restoreCategory') {
+    const hidden = categories.find(c => c.id === command.id)
+    const archived = next.archivedCategories?.find(c => c.id === command.id)
+    const row = hidden ?? archived
+    requireField(row && !row.visible, 'Category unavailable.')
+    row.visible = true
+    if (archived) {
+      next.archivedCategories = next.archivedCategories?.filter(
+        c => c.id !== row.id,
+      )
+      categories.push(row)
+    }
   } else if (command.kind === 'archiveCategory') {
     requireField(
-      !products.some(p => p.categoryId === command.id),
-      'Category in use.',
+      !products.some(
+        p => p.status !== 'Archived' && p.categoryId === command.id,
+      ),
+      'Move or delete all products in this category first.',
     )
+    const category = categories.find(c => c.id === command.id)
+    requireField(category, 'Category unavailable.')
+    next.archivedCategories = [
+      ...(next.archivedCategories ?? []),
+      { ...category, visible: false },
+    ]
     next.categories = categories.filter(c => c.id !== command.id)
   } else if (command.kind === 'move') {
     const from = categories.findIndex(c => c.id === command.id)
@@ -209,8 +265,10 @@ export function applyEdit(current: Snapshot, command: Command): Snapshot {
     const index = products.findIndex(p => p.id === command.id)
     const product = products[index]
     requireField(
-      product && product.status !== 'Archived',
-      'Archived or unavailable products cannot be changed.',
+      product &&
+        (product.status !== 'Archived' ||
+          (command.kind === 'status' && command.action === 'Restore')),
+      'Deleted or unavailable products cannot be changed.',
     )
     if (command.kind === 'product')
       products[index] = {
@@ -224,12 +282,12 @@ export function applyEdit(current: Snapshot, command: Command): Snapshot {
         allowed(product.status).includes(command.action),
         'Invalid publication change.',
       )
-      product.status =
-        command.action === 'Archive'
-          ? 'Archived'
-          : command.action === 'Unpublish'
-            ? 'Unpublished'
-            : 'Published'
+      if (command.action === 'Publish' || command.action === 'Republish')
+        requireField(
+          categories.some(c => c.id === product.categoryId && c.visible),
+          'Enable the category first.',
+        )
+      product.status = resultingStatus[command.action]
     }
   }
   validateSnapshot(next)

@@ -4,6 +4,7 @@ import paymentRouter from "./routes/payment.routes.js";
 import express from "express";
 import { guestOrders } from "./owner/orders.js";
 import cors from "cors";
+import {directory} from "./owner/imageStorage.js";
 import helmet from "helmet";
 import { rateLimit } from "express-rate-limit";
 
@@ -19,6 +20,9 @@ const app = express();
 
 app.disable("x-powered-by");
 app.use(helmet());
+if(env.NODE_ENV!=="production") app.use("/product-uploads",express.static(directory,{
+  index:false,setHeaders(res){res.setHeader("Cross-Origin-Resource-Policy","cross-origin")}
+}));
 app.use("/api/admin", adminRouter());
 
 const allowedOrigins = env.CORS_ORIGIN

@@ -26,7 +26,7 @@ const note = z
   .trim()
   .min(1)
   .max(500)
-  .regex(/^[^<>\x00-\x1f\x7f]+$/);
+  .regex(/^[\x20-\x7e\x80-\uffff]+$/).regex(/^[^<>]+$/);
 const dimension = z.int().positive().max(10000);
 const grams = z.int().positive().max(1000000);
 const parcel = z.strictObject({
@@ -43,8 +43,8 @@ const number = z
   .regex(/^[A-Z]{2}\d{9}IN$/);
 const booking = z.strictObject({
   number,
-  date,
-  grams,
+  date: date.optional(),
+  grams: grams.optional(),
   bookingChargePaise: z.int32().positive().optional(),
 });
 const write = z.strictObject({
@@ -56,7 +56,8 @@ const write = z.strictObject({
       id,
       stage: z.enum(stages),
       confirmedPair: z.literal(true).optional(),
-      date,
+      deliveryConfirmed: z.literal(true).optional(),
+      date: date.optional(),
       note,
       shipment: booking.nullable(),
       parcel: parcel.optional(),
@@ -85,7 +86,7 @@ const list = z.strictObject({
     .trim()
     .min(1)
     .max(80)
-    .regex(/^[^\x00-\x1f%_\\]+$/)
+    .regex(/^[\x20-\uffff]+$/).regex(/^[^%_\\]+$/)
     .optional(),
 });
 const empty = z.strictObject({});
@@ -190,18 +191,12 @@ export function index(o: Row) {
   const n = orderStates.findIndex(
     (state, i) => state === o.status && (s?.status ?? null) === parcelStates[i],
   );
-  if (
-    n < 0 ||
-    (n >= 2 &&
-      (!s ||
-        !parcel.safeParse({
-          packedWeightGrams: s.packedWeightGrams,
-          lengthMm: s.lengthMm,
-          widthMm: s.widthMm,
-          heightMm: s.heightMm,
-        }).success))
-  )
-    return -1;
+  if (n < 0) return -1;
+  // Older records may have only some actual measurements.
+  if (s && (
+    (s.packedWeightGrams != null && !grams.safeParse(s.packedWeightGrams).success) ||
+    [s.lengthMm, s.widthMm, s.heightMm].some(v => v != null && !dimension.safeParse(v).success)
+  )) return -1;
   if (
     n >= 3
       ? !s?.bookedAt || !number.safeParse(s.consignmentNumber).success
@@ -248,7 +243,7 @@ function ownerOrder(o: Row) {
     reconciliation: "CLEAR",
     service: service(o),
     version: 1,
-    parcel: s?.packedWeightGrams ? {
+    parcel: s && [s.packedWeightGrams, s.lengthMm, s.widthMm, s.heightMm].some(v => v != null) ? {
       packedWeightGrams: s.packedWeightGrams, lengthMm: s.lengthMm, widthMm: s.widthMm, heightMm: s.heightMm,
     } : null,
     bookingChargePaise: s?.bookingChargePaise ?? null,
@@ -301,7 +296,7 @@ async function revision(tx: Tx) {
       ?.revision ?? 0
   );
 }
-async function advance(tx: Tx, input: z.infer<typeof write>, actor: string) {
+async function advance(tx: Tx, input: z.infer<typeof write>, actor: string, pairedAt?: Date) {
   const { change: c, key } = input;
   const locked = await tx.$queryRaw<
     { id: string }[]
@@ -321,6 +316,10 @@ async function advance(tx: Tx, input: z.infer<typeof write>, actor: string) {
     return;
   }
   check(current === input.revision);
+  // Derive the business date after fingerprinting so retries remain identical.
+  const now = pairedAt ?? new Date();
+  const businessDate = c.date ?? day(now);
+  if (c.kind === "advance") check((c.stage === "delivered") === !!c.deliveryConfirmed);
   // Both owner-confirmed events use the same transaction, locks and transition checks.
   if (c.kind === "advance" && c.confirmedPair) {
     check(c.stage === "ready_for_dispatch" || c.stage === "delivered");
@@ -330,17 +329,16 @@ async function advance(tx: Tx, input: z.infer<typeof write>, actor: string) {
       key: createHash("sha256").update("first:" + key).digest("hex"),
       change: { kind: "advance", id: c.id, stage, date: c.date, shipment: null,
         note: "Owner confirmed " + stage + " with " + c.stage },
-    }, actor);
+    }, actor, now);
     current++;
   }
   const o = await tx.order.findUnique({ where: { id: orderId }, include });
   check(o && o.shippingService && o.paymentAllocation);
   const n = index(o);
-  const now = new Date();
   check(
     n >= 0 &&
-      c.date <= day(now) &&
-      c.date >= (o.fulfilmentEvents.at(-1)?.date ?? day(o.paymentAllocation.allocatedAt)),
+      businessDate <= day(now) &&
+      businessDate >= (o.fulfilmentEvents.at(-1)?.date ?? day(o.paymentAllocation.allocatedAt)),
   );
   if (c.kind === "exception") {
     check((c.stage === "hold") !== held(o));
@@ -349,19 +347,25 @@ async function advance(tx: Tx, input: z.infer<typeof write>, actor: string) {
   } else {
     check(eligible(o) && stages[n + 1] === c.stage);
     check(
-      (c.stage === "ready_for_dispatch") === !!c.parcel && (c.stage === "dispatched") === !!c.shipment,
+      (!c.parcel || c.stage === "ready_for_dispatch") && (c.stage === "dispatched") === !!c.shipment,
     );
     const status = parcelStates[n + 1];
     check(status);
     if (c.shipment)
-      check(c.shipment.date === c.date && c.shipment.grams === o.shipment?.packedWeightGrams);
-    // The adapter supplies a business date. Midnight IST encodes date-only
-    // entries. Never present that value as a carrier-reported scan time.
-    const occurredAt = new Date(c.occurredAt ?? c.date + "T00:00:00+05:30");
+      check((!c.shipment.date || c.shipment.date === businessDate) &&
+        (c.shipment.grams === undefined || c.shipment.grams === o.shipment?.packedWeightGrams));
+    if (c.parcel) {
+      for (const field of Object.keys(c.parcel) as (keyof typeof c.parcel)[]) {
+        const actual = o.shipment?.[field];
+        check(actual == null || actual === c.parcel[field]);
+      }
+    }
+    // Board moves share one server timestamp. Legacy date-only entries use midnight IST.
+    const occurredAt = new Date(c.occurredAt ?? (c.date ? c.date + "T00:00:00+05:30" : now));
     if (c.occurredAt) {
       check(
         n >= 2 &&
-          day(occurredAt) === c.date &&
+          day(occurredAt) === businessDate &&
           occurredAt <= now &&
           occurredAt >= o.paymentAllocation.allocatedAt,
       );
@@ -410,7 +414,7 @@ async function advance(tx: Tx, input: z.infer<typeof write>, actor: string) {
       key,
       fingerprint,
       stage: c.stage,
-      date: c.date,
+      date: businessDate,
       note: c.note,
     },
   });

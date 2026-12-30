@@ -1,11 +1,14 @@
 .owner-app {
-  --oa-green: #103e33;
-  --oa-leaf: #17604d;
+  --oa-green: #123e30;
+  --oa-leaf: #226149;
   --oa-gold: #e6c582;
   --oa-ink: #20382f;
-  --oa-muted: #617269;
-  --oa-line: #e1e6de;
-  --oa-paper: #f5f6f1;
+  --oa-muted: #52665b;
+  --oa-line: #deddd0;
+  --oa-paper: #f7f4e9;
+  --oa-surface: #fffef8;
+  --oa-sage: #e9efe4;
+  --oa-shadow: 0 4px 16px #193b2910;
   --oa-serif: Georgia, serif;
   --oa-gap: clamp(14px, 1.5vw, 24px);
   min-height: 100dvh;
@@ -34,6 +37,7 @@
   & h1 {
     font-size: clamp(32px, 3vw, 42px);
     line-height: 1.2;
+    margin-bottom: 16px;
   }
   & h2 {
     font-size: 21px;
@@ -71,7 +75,7 @@
     text-align: center;
     width: min(92%, 460px);
     padding: 40px 20px;
-    background: white;
+    background: var(--oa-surface);
     border: 1px solid var(--oa-line);
     border-radius: 16px;
   }
@@ -88,7 +92,7 @@
   & .oa-layout {
     display: grid;
     grid-template-columns: clamp(218px, 18vw, 270px) minmax(0, 1fr);
-    min-height: calc(100dvh - 48px);
+    min-height: 100dvh;
   }
   & .oa-skip {
     position: absolute;
@@ -98,15 +102,23 @@
     left: 8px;
     top: 8px;
     padding: 12px;
-    background: white;
+    background: var(--oa-surface);
     z-index: 3;
   }
   & aside {
-    background: linear-gradient(165deg, #123f34, #082e28);
+    background: linear-gradient(165deg, var(--oa-green), #082b20);
     color: #e2ede6;
     padding: 0 16px 20px;
     display: flex;
     flex-direction: column;
+  }
+  @media (min-width: 1001px) {
+    & .oa-layout > aside {
+      position: sticky;
+      top: 0;
+      height: 100dvh;
+      overflow-y: auto;
+    }
   }
   & aside :focus-visible {
     outline-color: var(--oa-gold);
@@ -117,7 +129,7 @@
     gap: 10px;
     padding: 27px 4px;
     border-bottom: 1px solid #ffffff26;
-    font: 20px var(--oa-serif);
+    font: 19px var(--oa-serif);
     color: #fff4d9;
   }
   & .oa-brand img {
@@ -162,9 +174,10 @@
   & nav button:hover {
     background: #ffffff12;
   }
-  & nav [aria-current] {
-    background: #ffffff16;
-    color: #ffe1a4;
+  & #owner-nav button[aria-current="page"] {
+    background: var(--oa-paper);
+    color: var(--oa-green);
+    font-weight: 700;
     box-shadow: inset 3px 0 var(--oa-gold);
   }
   & nav [aria-current] svg {
@@ -192,7 +205,9 @@
   & .oa-crumb {
     color: var(--oa-muted);
     font-size: 13px;
-    margin-bottom: 12px;
+    margin-bottom: 18px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--oa-line);
   }
   & .oa-heading {
     display: flex;
@@ -220,11 +235,11 @@
   }
   & .oa-metric,
   & .oa-panel {
-    background: white;
+    background: var(--oa-surface);
     border: 1px solid var(--oa-line);
     border-radius: 15px;
     padding: clamp(16px, 1.6vw, 26px);
-    box-shadow: 0 3px 10px #22382c04;
+    box-shadow: var(--oa-shadow);
     min-width: 0;
   }
   & .oa-metric > div {
@@ -328,7 +343,7 @@
   & .oa-chart i {
     width: 9px;
     height: 9px;
-    background: white;
+    background: var(--oa-surface);
     border: 2px solid currentColor;
     border-radius: 50%;
   }
@@ -356,7 +371,7 @@
     place-items: center;
   }
   & .oa-ring div {
-    background: white;
+    background: var(--oa-surface);
     width: 74%;
     aspect-ratio: 1;
     border-radius: 50%;
@@ -559,39 +574,7 @@
   }
 }
 
-/* A quiet workspace: typography, clear controls and predictable navigation. */
 .owner-app {
-  --oa-paper: #f6f8f5;
-  --oa-line: #dce5df;
-  --oa-serif: 'Segoe UI', sans-serif;
-  --oa-muted: #53675e;
-  & h1 {
-    font-size: clamp(26px, 2.7vw, 36px);
-    letter-spacing: -0.035em;
-    font-weight: 700;
-    margin-bottom: 16px;
-  }
-  & h2 {
-    font-size: 19px;
-    font-weight: 650;
-    letter-spacing: -0.02em;
-  }
-  & .oa-layout {
-    min-height: 100dvh;
-  }
-  & .oa-layout > aside {
-    background: #103e33;
-  }
-  & .oa-brand {
-    padding-block: 24px;
-    font-size: 18px;
-    font-weight: 650;
-  }
-  & .oa-brand small {
-    text-transform: none;
-    letter-spacing: 0.02em;
-    font-size: 12px;
-  }
   & #owner-nav {
     gap: 4px;
     padding-top: 16px;
@@ -603,12 +586,6 @@
     font-size: 14px;
     padding: 10px 12px;
     line-height: 1.35;
-  }
-  & #owner-nav button[aria-current='page'] {
-    color: #153e33;
-    background: #e8f1e9;
-    box-shadow: none;
-    font-weight: 700;
   }
   & .oa-store-link {
     display: flex;
@@ -630,33 +607,61 @@
   & #owner-nav .oa-store-link + .oa-exit {
     margin-top: 0;
   }
-  & .oa-panel,
-  & .oa-metric {
-    border-radius: 12px;
-    box-shadow: 0 2px 5px #143b2a05;
-  }
   & .oa-live-metrics {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  & .oa-live-metrics .oa-metric {
-    background: white;
-    color: var(--oa-ink);
+  & .oa-live-metrics .oa-metric svg {
+    width: 34px;
+    height: 34px;
+    padding: 7px;
+    border-radius: 50%;
+    background: #b98a3321;
+    flex: none;
   }
-  & .oa-live-metrics .oa-metric::before {
-    content: none;
-  }
-  & .oa-live-metrics .oa-metric:first-child :is(svg, small) {
-    color: var(--oa-leaf);
+  & .oa-live-metrics .oa-metric:first-child svg {
+    background: #ffffff1a;
   }
   & .oa-live-metrics .oa-metric strong {
-    font: 700 clamp(26px, 3vw, 38px)/1.2 'Segoe UI', sans-serif;
+    font-size: clamp(32px, 3vw, 44px);
+  }
+  @media (max-width: 480px) {
+    & .oa-live-metrics .oa-metric > div {
+      align-items: start;
+      flex-direction: column;
+    }
   }
   & .oa-auth {
     width: 100%;
     max-width: 460px;
   }
-  & > .oa-auth {
-    padding-block: clamp(24px, 8vh, 84px);
+  &:has(> .oa-login) {
+    display: grid;
+    align-content: center;
+    padding-block: 32px;
+    background: linear-gradient(var(--oa-green) 42%, var(--oa-paper) 42%);
+  }
+  & .oa-login .oa-brand {
+    justify-content: center;
+    border: 0;
+    padding-top: 0;
+    color: var(--oa-green);
+    font-size: 24px;
+  }
+  & .oa-login .oa-brand small {
+    color: var(--oa-muted);
+  }
+  & .oa-login .oa-panel {
+    padding: clamp(20px, 4vw, 36px);
+    border-top: 4px solid var(--oa-gold);
+  }
+  & .oa-auth[role="alert"] {
+    background: #fff0e9;
+    color: #883922;
+    padding: 12px;
+    border-radius: 8px;
+  }
+  & .oa-auth button:hover {
+    background: var(--oa-leaf);
   }
   & .oa-auth-link {
     display: block;

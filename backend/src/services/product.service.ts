@@ -8,7 +8,7 @@ const productListSelect = {
   id: true,
   name: true,
   slug: true,
-  description: true,
+  description: true, seoTitle: true, seoDescription: true,
   sortOrder: true,
   images: {
     orderBy: [{ sortOrder: "asc" }, { id: "asc" }],

@@ -8,7 +8,7 @@ const text = (length: number) =>
     .string()
     .trim()
     .max(length)
-    .regex(/^[^<>\x00-\x08\x0b\x0c\x0e-\x1f\x7f]*$/)
+    .regex(/^[\t\r\n\x20-\x7e\x80-\uffff]*$/).regex(/^[^<>]*$/)
     .refine((v) => !/(?:javascript|data|vbscript)\s*:/i.test(v));
 const profile = (host: string) =>
   z

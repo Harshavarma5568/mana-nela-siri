@@ -164,7 +164,7 @@ export function updateInventory(data: Snapshot, command: InventoryCommand) {
     const product = data.products.find(p => p.id === command.productId)
     requireField(
       product && product.status !== 'Archived',
-      'Choose a non-archived product.',
+      'Choose a product that has not been deleted.',
     )
     const fields = command.value
     requireField(

@@ -139,6 +139,9 @@ export function readCatalogue(
 }
 
 export type PublicCategory = {
+  seoTitle?: string
+  seoDescription?: string
+  description?: string
   id: string
   name: string
 }

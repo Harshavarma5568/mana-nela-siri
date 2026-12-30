@@ -6,7 +6,7 @@
     gap: 6px;
     border: 1px solid var(--oa-line);
     border-radius: 8px;
-    background: white;
+    background: var(--oa-surface);
     color: var(--oa-green);
     font-weight: 600;
     padding: 7px 12px;
@@ -65,7 +65,7 @@
     min-width: 0;
     border: 1px solid #bac9c0;
     border-radius: 8px;
-    background: white;
+    background: var(--oa-surface);
     padding: 10px;
     color: var(--oa-ink);
     font:
@@ -116,6 +116,10 @@
     background: #f4eee1;
     color: #674822;
   }
+  & td span[data-status='Unpublished'] {
+    background: #eef0f2;
+    color: #454e57;
+  }
   & .cm-actions {
     justify-content: flex-end;
     gap: 5px;
@@ -159,9 +163,18 @@
     gap: 14px;
     min-width: 0;
   }
+  & .cm-image .cm-actions {
+    grid-column: 1 / -1;
+    flex-wrap: wrap;
+  }
+  & .cm-image label,
+  & input[type='file'] {
+    min-width: 0;
+    max-width: 100%;
+  }
   & .cm-image {
     display: grid;
-    grid-template-columns: auto 1fr auto;
+    grid-template-columns: auto minmax(0, 1fr);
     gap: 10px;
     align-items: center;
   }
@@ -211,7 +224,7 @@
   }
   & .cm-filters {
     padding: 14px;
-    background: #f6f8f5;
+    background: var(--oa-paper);
     border: 1px solid var(--oa-line);
     border-radius: 10px;
   }
@@ -221,22 +234,22 @@
     padding: 0;
   }
   & table thead {
-    background: #f2f6f2;
+    background: var(--oa-sage);
   }
   & th,
   & td {
     padding: 12px;
   }
   & tbody tr:hover {
-    background: #f8faf7;
+    background: var(--oa-paper);
   }
   & .cm-name img {
     border: 1px solid var(--oa-line);
     border-radius: 7px;
-    background: #fafbf9;
+    background: var(--oa-surface);
   }
   & .cm-category {
-    padding: 15px 0;
+    padding: 10px 0;
   }
   & .cm-actions {
     flex-wrap: wrap;
@@ -245,7 +258,7 @@
     border-color: #a5beb0;
   }
   & dialog {
-    background: white;
+    background: var(--oa-surface);
     border: 1px solid var(--oa-line);
     box-shadow: 0 20px 80px #102e2940;
   }
@@ -266,6 +279,34 @@
     border-top: 1px solid var(--oa-line);
   }
   @media (max-width: 700px) {
+    & table.cm-products {
+      min-width: 0;
+      display: block;
+      & thead {
+        position: absolute;
+        clip-path: inset(100%);
+      }
+      & tbody,
+      & tr,
+      & td,
+      & th {
+        display: block;
+        max-width: none;
+        width: 100%;
+      }
+      & tr {
+        border-bottom: 1px solid var(--oa-line);
+        padding: 8px 0;
+      }
+      & td,
+      & th {
+        padding: 4px;
+        border: 0;
+      }
+      & .cm-actions {
+        justify-content: flex-start;
+      }
+    }
     & .cm-filters {
       padding: 10px;
     }

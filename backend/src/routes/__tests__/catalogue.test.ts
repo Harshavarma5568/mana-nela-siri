@@ -11,7 +11,7 @@ const variant = {
 };
 const item = {
   category: { id: "category", name: "Fixture category" },
-  id: "fixture", name: "Fixture", slug: "test-oil", description: null, sortOrder: 0,
+  id: "fixture", name: "Fixture", slug: "test-oil", description: null, seoTitle: "Fixture", seoDescription: "Copy", sortOrder: 0,
   images: [{ id: "image", imageUrl: "/photo", altText: null, sortOrder: 0 }],
   variants: [variant],
 };
@@ -19,7 +19,7 @@ const item = {
 // Assert what Prisma is asked to filter, project and order independently of its result.
 const select = {
   category: { select: { id: true, name: true } },
-  id: true, name: true, slug: true, description: true, sortOrder: true,
+  id: true, name: true, slug: true, description: true, seoTitle: true, seoDescription: true, sortOrder: true,
   images: {
     orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
     select: { id: true, imageUrl: true, altText: true, sortOrder: true },

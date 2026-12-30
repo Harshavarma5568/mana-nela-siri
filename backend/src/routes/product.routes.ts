@@ -21,7 +21,7 @@ const productSchema = z.object({
   name: nonblank,
   category: z.object({ id: nonblank, name: nonblank }),
   slug: slugSchema,
-  description: z.string().nullable(),
+  description: z.string().nullable(), seoTitle: z.string().optional(), seoDescription: z.string().optional(),
   sortOrder: z.int(),
   images: z.array(z.object({
     id: nonblank,
@@ -52,7 +52,7 @@ router.get("/categories", async (_req, res) => {
   const categories = await prisma.category.findMany({
     where: { visible: true, archived: false },
     orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
-    select: { id: true, name: true },
+    select: { id: true, name: true, description: true, seoTitle: true, seoDescription: true },
   });
 
   res.status(200).json({

@@ -1,6 +1,5 @@
-﻿import { trackingSite } from '../guestOrder'
-import { formatINR } from '../currency'
-import { sequence, today } from './orders'
+﻿import { formatINR } from '../currency'
+import { sequence } from './orders'
 import { record, text } from './validation'
 import './business.css'
 
@@ -67,7 +66,7 @@ export function Fields({
     </>
   )
 }
-function nextStage(row: Row, revision: unknown) {
+export function nextStage(row: Row, revision: unknown) {
   const history = row.history
   if (
     !text(row.id) ||
@@ -84,16 +83,20 @@ function nextStage(row: Row, revision: unknown) {
 }
 export function advance(row: Row, revision: unknown, form: FormData) {
   const initial = nextStage(row, revision)
-  const paired =
-    form.has('confirmedPair') &&
-    (initial === 'packing' || initial === 'in_transit')
+  const paired = initial === 'packing' || initial === 'in_transit'
   const stage = paired
     ? initial === 'packing'
       ? 'ready_for_dispatch'
       : 'delivered'
     : initial
   if (!stage) return
-  const date = form.get('date')
+  const number = String(form.get('number') ?? '')
+    .trim()
+    .toUpperCase()
+  if (stage === 'dispatched' && !/^[A-Z]{2}[0-9]{9}IN$/.test(number)) return
+  if (stage === 'delivered' && !form.has('deliveryConfirmed')) return
+  const measured = dimensions.filter(k => form.get(k))
+  if (measured.length && measured.length !== dimensions.length) return
   return {
     key: crypto.randomUUID(),
     revision,
@@ -102,20 +105,18 @@ export function advance(row: Row, revision: unknown, form: FormData) {
       id: row.id,
       stage,
       ...(paired ? { confirmedPair: true } : {}),
-      date,
-      note: form.get('note'),
+      ...(stage === 'delivered' ? { deliveryConfirmed: true } : {}),
+      note: form.get('note') || 'Owner recorded ' + stage.replaceAll('_', ' '),
       shipment:
         stage === 'dispatched'
           ? {
-              number: form.get('number'),
+              number,
               ...(form.get('booking')
                 ? { bookingChargePaise: Number(form.get('booking')) }
                 : {}),
-              grams: Number(form.get('grams')),
-              date,
             }
           : null,
-      ...(stage === 'ready_for_dispatch'
+      ...(stage === 'ready_for_dispatch' && measured.length
         ? {
             parcel: Object.fromEntries(
               dimensions.map(k => [k, Number(form.get(k))]),
@@ -125,102 +126,12 @@ export function advance(row: Row, revision: unknown, form: FormData) {
     },
   }
 }
-const dimensions = ['packedWeightGrams', 'lengthMm', 'widthMm', 'heightMm']
-export function Fulfil({
-  row,
-  revision,
-  save,
-}: {
-  row: Row
-  revision: unknown
-  save: Save
-}) {
-  const initial = nextStage(row, revision)
-  const next =
-    initial === 'packing'
-      ? 'ready_for_dispatch'
-      : initial === 'in_transit'
-        ? 'delivered'
-        : initial
-  const action =
-    next === 'ready_for_dispatch'
-      ? 'Mark as Packed'
-      : next === 'dispatched'
-        ? 'Confirm Dispatch'
-        : 'Mark as Delivered'
-  if (!next) return null
-  return (
-    <form
-      onSubmit={e => {
-        e.preventDefault()
-        const body = advance(row, revision, new FormData(e.currentTarget))
-        if (body) save('operations', body)
-      }}
-    >
-      <h3>{action}</h3>
-      {next === 'delivered' && (
-        <a href={trackingSite} target="_blank" rel="noreferrer">
-          Track Shipment
-        </a>
-      )}
-      <label>
-        Business date (IST)
-        <input
-          name="date"
-          type="date"
-          required
-          max={today()}
-          defaultValue={today()}
-        />
-      </label>
-      {next === 'ready_for_dispatch' &&
-        dimensions.map(k => (
-          <label key={k}>
-            {label(k)}
-            <input
-              required
-              type="number"
-              min="1"
-              max={k === dimensions[0] ? 1000000 : 10000}
-              name={k}
-            />
-          </label>
-        ))}
-      {next === 'dispatched' && (
-        <>
-          <label>
-            India Post consignment number
-            <input
-              required
-              name="number"
-              pattern="[A-Za-z]{2}[0-9]{9}[Ii][Nn]"
-              placeholder="AA123456789IN"
-            />
-          </label>
-          <label>
-            India Post charge in paise (optional, ₹1 = 100 paise)
-            <input type="number" min="1" name="booking" />
-          </label>
-          <label>
-            Confirm packed weight (g)
-            <input type="number" required min="1" max="1000000" name="grams" />
-          </label>
-        </>
-      )}
-      <label>
-        Manual update note
-        <input required name="note" maxLength={500} pattern="[^<>]+" />
-      </label>
-      <label>
-        <input type="checkbox" required name="confirmedPair" />{' '}
-        {next === 'delivered'
-          ? 'I confirmed transit and delivery with India Post or the recipient'
-          : 'I verified this event'}
-      </label>
-      <button>{action}</button>
-    </form>
-  )
-}
+export const dimensions = [
+  'packedWeightGrams',
+  'lengthMm',
+  'widthMm',
+  'heightMm',
+]
 const settings = [
   'store',
   'business',

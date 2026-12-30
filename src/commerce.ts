@@ -16,6 +16,8 @@ export type Product = {
   name: string
   slug: string
   description: string | null
+  seoTitle?: string
+  seoDescription?: string
   sortOrder: number
   images: {
     id: string

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowUp, ArrowDown, Trash2 } from 'lucide-react'
-import { imageTypes, readImage } from './productImages'
+import { imageTypes, readImage, type Upload } from './productImages'
 import { catalogueIdentity } from './catalogueSlug'
+import { actionLabels } from './management'
 import type {
   Category,
   Product,
@@ -56,10 +57,32 @@ function IdentityFields({ name }: { name?: string }) {
     </label>
   )
 }
+function SeoFields({ item }: { item?: Category | Product }) {
+  return (
+    <details className="cm-advanced">
+      <summary>Search engine settings (optional)</summary>
+      <small>Leave blank to use the name and description automatically.</small>
+      <label>
+        SEO title
+        <input name="seoTitle" maxLength={100} defaultValue={item?.seoTitle} />
+      </label>
+      <label>
+        SEO description
+        <textarea
+          name="seoDescription"
+          rows={2}
+          maxLength={320}
+          defaultValue={item?.seoDescription}
+        />
+      </label>
+    </details>
+  )
+}
 function ProductFields({
   product,
   categories,
   products,
+  upload,
   live,
   images,
   change,
@@ -68,6 +91,7 @@ function ProductFields({
   product?: Product
   categories: Category[]
   products: Product[]
+  upload?: Upload
   live: boolean
   images: Content['images']
   change: (next: Content['images']) => void
@@ -92,16 +116,35 @@ function ProductFields({
   function update(next: Content['images']) {
     change(next.map((image, sortOrder) => ({ ...image, sortOrder })))
   }
-  async function add(files: File[]) {
+  const [progress, setProgress] = useState('')
+  async function add(files: File[], replace?: number) {
+    if (replace === undefined && images.length + files.length > 12)
+      return setError('Choose up to 12 images per product.')
+    if (live && !upload) return setError('Uploads unavailable.')
     setError('')
     loading(true)
     try {
       const next = [...images]
-      for (const file of files) next.push(await readImage(file))
+      for (const [i, file] of files.entries()) {
+        const report = (percent: number) =>
+          setProgress(
+            'Image ' +
+              (i + 1) +
+              ' of ' +
+              files.length +
+              ' - ' +
+              (percent === 100 ? 'Processing...' : percent + '%'),
+          )
+        report(0)
+        const image = await readImage(file, upload, report)
+        if (replace === undefined) next.push(image)
+        else next[replace] = image
+      }
       update(next)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Cannot preview this file.')
     } finally {
+      setProgress('')
       loading(false)
     }
   }
@@ -133,22 +176,21 @@ function ProductFields({
           defaultValue={product?.description}
         />
       </label>
-      {!live && (
-        <label>
-          Product images
-          <input
-            type="file"
-            multiple
-            accept={imageTypes.join(',')}
-            onChange={event => {
-              const files = Array.from(event.target.files ?? [])
-              event.target.value = ''
-              if (files.length) void add(files)
-            }}
-          />
-        </label>
-      )}
-      {live ? (
+      {progress && <span role="status">{progress}</span>}
+      <label>
+        Product images
+        <input
+          type="file"
+          multiple
+          accept={imageTypes.join(',')}
+          onChange={event => {
+            const files = Array.from(event.target.files ?? [])
+            event.target.value = ''
+            if (files.length) void add(files)
+          }}
+        />
+      </label>
+      {live && (
         <label>
           Product images (existing library)
           <select
@@ -178,13 +220,11 @@ function ProductFields({
               </option>
             ))}
           </select>
-          <small>Choose an existing image. New uploads are not enabled.</small>
         </label>
-      ) : (
-        <small>
-          JPEG, PNG or WebP up to 5 MiB each. First image is the cover.
-        </small>
       )}
+      <small>
+        Up to 12 JPEG, PNG or WebP images, 5 MiB each. First image is the cover.
+      </small>
       {error && <p role="alert">{error}</p>}
       {images.map((image, index) => (
         <div key={image.id} className="cm-image">
@@ -203,6 +243,30 @@ function ProductFields({
             />
           </label>
           <div className="cm-actions">
+            {index === 0 ? (
+              <strong>Primary</strong>
+            ) : (
+              <button
+                type="button"
+                onClick={() =>
+                  update([image, ...images.filter(i => i !== image)])
+                }
+              >
+                Make primary
+              </button>
+            )}
+            <label>
+              Replace image {index + 1}
+              <input
+                type="file"
+                accept={imageTypes.join(',')}
+                onChange={event => {
+                  const file = event.target.files?.[0]
+                  event.target.value = ''
+                  if (file) void add([file], index)
+                }}
+              />
+            </label>
             <MoveButtons
               name={'image ' + (index + 1)}
               index={index}
@@ -223,30 +287,12 @@ function ProductFields({
           </div>
         </div>
       ))}
-      <details className="cm-advanced">
-        <summary>Search engine settings</summary>
-        <label>
-          SEO title
-          <input
-            name="seoTitle"
-            maxLength={100}
-            defaultValue={product?.seoTitle}
-          />
-        </label>
-        <label>
-          SEO description
-          <textarea
-            name="seoDescription"
-            rows={2}
-            maxLength={320}
-            defaultValue={product?.seoDescription}
-          />
-        </label>
-      </details>
+      <SeoFields item={product} />
     </>
   )
 }
 export function CatalogueEditor({
+  upload,
   live,
   editor,
   data,
@@ -256,6 +302,7 @@ export function CatalogueEditor({
   retry,
   feedback,
 }: {
+  upload?: Upload
   live: boolean
   editor: Editor
   data: Snapshot
@@ -271,6 +318,8 @@ export function CatalogueEditor({
   )
   const [reading, setReading] = useState(false)
   const [identityError, setIdentityError] = useState('')
+  const [recover, setRecover] = useState<Category>()
+  const allCategories = [...data.categories, ...(data.archivedCategories ?? [])]
   const [categoryKey] = useState(() =>
     editor.kind === 'category' && !editor.category
       ? crypto.randomUUID().replaceAll('-', '').slice(0, 16)
@@ -283,7 +332,7 @@ export function CatalogueEditor({
   }, [])
   const title =
     editor.kind === 'status'
-      ? editor.action + ' ' + editor.product.name + '?'
+      ? actionLabels[editor.action] + ' ' + editor.product.name + '?'
       : editor.kind === 'category'
         ? editor.category
           ? 'Edit category'
@@ -293,7 +342,7 @@ export function CatalogueEditor({
           : 'Add product'
   const submit =
     editor.kind === 'status'
-      ? editor.action
+      ? actionLabels[editor.action]
       : editor.kind === 'product' && !editor.product
         ? 'Save draft'
         : 'Save changes'
@@ -307,6 +356,10 @@ export function CatalogueEditor({
       }}
     >
       <form
+        onChange={() => {
+          setRecover(undefined)
+          setIdentityError('')
+        }}
         onSubmit={event => {
           event.preventDefault()
           if (busy || reading) return
@@ -324,16 +377,24 @@ export function CatalogueEditor({
             setIdentityError('Enter a name.')
             return
           }
-          if (
-            editor.kind === 'category' &&
-            data.categories.some(
+          if (editor.kind === 'category') {
+            const match = allCategories.find(
               category =>
                 category.id !== editor.category?.id &&
                 category.name.trim().toLowerCase() === name.toLowerCase(),
             )
-          ) {
-            setIdentityError('A category with this name already exists.')
-            return
+            if (match) {
+              if (!editor.category && !match.visible) {
+                setRecover(match)
+                setIdentityError(
+                  'This category is disabled or deleted. Restore it with its original URL?',
+                )
+              } else
+                setIdentityError(
+                  'This category name is already in use. Choose another name or edit the existing category.',
+                )
+              return
+            }
           }
           const identity =
             editor.kind === 'category'
@@ -341,7 +402,7 @@ export function CatalogueEditor({
                   name,
                   'category',
                   editor.category,
-                  data.categories,
+                  allCategories,
                   categoryKey,
                 )
               : catalogueIdentity(
@@ -354,7 +415,13 @@ export function CatalogueEditor({
             return save({
               kind: 'category',
               id: editor.category?.id,
-              value: { ...identity, visible: fields.has('visible') },
+              value: {
+                ...identity,
+                description: field('description'),
+                seoTitle: field('seoTitle'),
+                seoDescription: field('seoDescription'),
+                visible: fields.has('visible'),
+              },
             })
           save(
             {
@@ -380,13 +447,22 @@ export function CatalogueEditor({
           {editor.kind === 'category' ? (
             <>
               <IdentityFields name={editor.category?.name} />
+              <label>
+                Description
+                <textarea
+                  name="description"
+                  maxLength={5000}
+                  defaultValue={editor.category?.description}
+                />
+              </label>
+              <SeoFields item={editor.category} />
               <label className="cm-check">
                 <input
                   type="checkbox"
                   name="visible"
                   defaultChecked={editor.category?.visible ?? true}
                 />
-                Visible
+                Enabled
               </label>
             </>
           ) : editor.kind === 'product' ? (
@@ -395,6 +471,7 @@ export function CatalogueEditor({
               categories={data.categories}
               products={data.products}
               live={live}
+              upload={upload}
               images={images}
               change={setImages}
               loading={setReading}
@@ -402,7 +479,7 @@ export function CatalogueEditor({
           ) : (
             <p>
               {editor.action === 'Archive'
-                ? 'Archiving is final. Product and variant references are retained.'
+                ? 'Delete this product from the storefront? Order history is preserved. You can restore it as a draft.'
                 : live
                   ? 'This changes publication on the live storefront.'
                   : 'This changes only the sample publication status. The storefront and order history stay unchanged.'}
@@ -410,6 +487,15 @@ export function CatalogueEditor({
           )}
         </fieldset>
         {identityError && <p role="alert">{identityError}</p>}
+        {recover && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => save({ kind: 'restoreCategory', id: recover.id })}
+          >
+            Restore and enable {recover.name}
+          </button>
+        )}
         {feedback}
         <footer>
           <button type="button" disabled={busy} onClick={close}>
