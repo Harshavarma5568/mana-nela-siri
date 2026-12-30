@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   readGuestOrder,
   readShipment,
@@ -10,6 +10,7 @@ import {
 } from './guestOrder'
 import { formatINR } from './currency'
 import { saveConfirmed } from './orderHistory'
+import './order-confirmation.css'
 
 export function guestAccess(origin: string, proof: string): GuestAccess {
   const endpoint =
@@ -88,8 +89,9 @@ export function LiveReceipt({
     return () => controller.abort()
   }, [origin, receipt, attempt, onVerified])
   return (
-    <section>
-      <h3>Order and tracking</h3>
+    <section className="lux-tracking">
+      <span className="lux-eyebrow">YOUR ORDER JOURNEY</span>
+      <h3>Journey to your home</h3>
       <p>
         Shipping{' '}
         {receipt.review.shippingFeePaise === 0
@@ -107,7 +109,7 @@ export function LiveReceipt({
           result
         ) : (
           <>
-            {stages[result.stage]} · Updated{' '}
+            <strong>{stages[result.stage]}</strong> · Updated{' '}
             {new Date(result.updatedAt).toLocaleString()} (store updates)
             {result.consignment && (
               <>
@@ -122,6 +124,46 @@ export function LiveReceipt({
           </>
         )}
       </p>
+      {typeof result !== 'string' && (
+        <ol className="lux-timeline" aria-label="Delivery progress">
+          {[
+            'Order Confirmed',
+            'Packed with Care',
+            'Dispatched',
+            'Delivered',
+          ].map((label, index) => {
+            const current = {
+              awaiting_packing: 0,
+              packing: 0,
+              ready_for_dispatch: 1,
+              dispatched: 2,
+              in_transit: 2,
+              delivered: 3,
+            }[result.stage]
+            return (
+              <li
+                key={label}
+                className={index <= current ? 'is-complete' : undefined}
+                aria-current={index === current ? 'step' : undefined}
+              >
+                <span className="lux-step-dot" aria-hidden="true">
+                  {index < current ? '\u2713' : `0${index + 1}`}
+                </span>
+                <div>
+                  <strong>{label}</strong>
+                  <small>
+                    {index < current
+                      ? 'Completed'
+                      : index === current
+                        ? 'Current status'
+                        : 'Awaiting update'}
+                  </small>
+                </div>
+              </li>
+            )
+          })}
+        </ol>
+      )}
       <button
         type="button"
         onClick={() => {

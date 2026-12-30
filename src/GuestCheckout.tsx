@@ -1,4 +1,5 @@
 import { LiveReceipt } from './LiveReceipt'
+import { LuxuryOrderConfirmation } from './LuxuryOrderConfirmation'
 import { LivePayment } from './LivePayment'
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import {
@@ -232,7 +233,9 @@ export default function GuestCheckout({
     <dialog
       ref={dialog}
       aria-labelledby="guest-title"
-      className="guest-checkout"
+      className={
+        confirmed && live ? 'guest-checkout lux-confirmed' : 'guest-checkout'
+      }
       onCancel={event => {
         event.preventDefault()
         closeSafely()
@@ -246,7 +249,11 @@ export default function GuestCheckout({
           busy || (live && reserveStarted.current && !reservation && !conflict)
         }
       >
-        {holdExpired ? 'Return to cart' : 'Back to bag'}
+        {confirmed
+          ? 'Close order confirmation'
+          : holdExpired
+            ? 'Return to cart'
+            : 'Back to bag'}
       </button>
       <h2 id="guest-title" tabIndex={-1} ref={heading}>
         {confirmed
@@ -270,7 +277,19 @@ export default function GuestCheckout({
             : 'Payment requires confirmation from the store.'
           : 'Development simulation only. Use fictional details. No order, stock hold or payment will be made.'}
       </p>
-      {!live && preview && receipt ? (
+      {live && confirmed && receipt ? (
+        <>
+          <LuxuryOrderConfirmation
+            receipt={receipt}
+            destination={`${city}, ${state} - ${request.pincode}`}
+          />
+          <LiveReceipt
+            origin={context.origin}
+            receipt={receipt}
+            onVerified={setConfirmed}
+          />
+        </>
+      ) : !live && preview && receipt ? (
         <OrderDetails preview={preview} receipt={receipt} />
       ) : (
         <>

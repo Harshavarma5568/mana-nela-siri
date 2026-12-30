@@ -36,7 +36,13 @@ if (isShared) {
   document.head.append(meta)
   history.replaceState(null, '', location.pathname + location.search)
 }
-if (isOwner) document.title = 'Owner workspace | MANA NELA SIRI'
+if (isOwner) {
+  document.title = 'Owner workspace | MANA NELA SIRI'
+  const manifest = document.createElement('link')
+  manifest.rel = 'manifest'
+  manifest.href = import.meta.env.BASE_URL + 'admin.webmanifest'
+  document.head.append(manifest)
+}
 
 const LiveOwner = React.lazy(() => import('./admin/LiveOwner'))
 function OwnerRoute() {

@@ -1,0 +1,9 @@
+{
+  "name": "MANA NELA SIRI Owner",
+  "short_name": "MNS Owner",
+  "start_url": "./admin",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#092d29",
+  "icons": [{"src":"optimized/logo.webp","type":"image/webp","sizes":"any"}]
+}

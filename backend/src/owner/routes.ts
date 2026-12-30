@@ -1,3 +1,4 @@
+import { currentDevice, deviceCookie, push } from "./push.js";
 import {uploads} from "./uploads.js";
 import { Router, json, type Request, type RequestHandler, type ErrorRequestHandler } from "express";
 import { rateLimit } from "express-rate-limit";
@@ -7,10 +8,12 @@ import { operations } from "./orders.js";
 import { catalogue } from "./catalogue.js";
 import { z } from "zod";
 import { env } from "../config/env.js";
-import { csrf, validCsrf, email, newPassword, ownerPolicy, type Policy } from "./security.js";
+import { digest, csrf, validCsrf, email, newPassword, ownerPolicy, type Policy } from "./security.js";
 import { audit, authenticate, changePassword, login, logout } from "./service.js";
 
 const password = z.string().min(1).max(256);
+const signOut = z.strictObject({ endpointHash: z.string().regex(/^[a-f0-9]{64}$/).optional() });
+const deviceCookieLifetime = 400 * 24 * 60 * 60 * 1000;
 const credentials = z.strictObject({ email, password });
 const change = z.strictObject({ currentPassword: password, newPassword });
 
@@ -100,7 +103,7 @@ export function adminRouter(policy = ownerPolicy(env)) {
   router.all(["/login", "/session", "/logout", "/password"], (req, res, next) => {
     if (Object.keys(req.query).length ||
         (req.path.toLowerCase().startsWith("/logout") && req.body !== undefined &&
-         !z.strictObject({}).safeParse(req.body).success)) {
+         !signOut.safeParse(req.body).success)) {
       res.status(400).json({ error: "INVALID_INPUT" });
       return;
     }
@@ -125,11 +128,22 @@ export function adminRouter(policy = ownerPolicy(env)) {
   });
 
   router.use(requireOwner(policy));
+  router.use("/notifications/push", limit(20, 60000), (req,res,next) => {
+    res.locals.deviceId = currentDevice(req, policy);
+    res.locals.setDevice = (id: string | null) => {
+      if (!id) res.clearCookie(deviceCookie(policy), options(policy));
+      else res.cookie(deviceCookie(policy), id, { ...options(policy), maxAge: deviceCookieLifetime });
+    };
+    res.locals.sessionHash = digest(cookie(req,policy)!);
+    next();
+  }, push);
   router.get("/session", (req, res) => {
     res.json({ ...res.locals.owner, csrfToken: csrf(cookie(req, policy)!) });
   });
   router.post("/logout", async (req, res) => {
-    await logout(res.locals.owner.ownerId, cookie(req, policy)!);
+    const { endpointHash } = signOut.parse(req.body ?? {});
+    await logout(res.locals.owner.ownerId, cookie(req, policy)!, currentDevice(req, policy), endpointHash);
+    res.clearCookie(deviceCookie(policy), options(policy));
     res.clearCookie(policy.cookie, options(policy));
     res.json({ status: "unauthorized" });
   });

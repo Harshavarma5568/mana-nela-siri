@@ -76,10 +76,17 @@ export async function authenticate(token: string, policy: Policy, renew = true) 
   });
 }
 
-export async function logout(id: string, token: string) {
+export async function logout(id: string, token: string, deviceId?: string, endpointHash?: string) {
   await prisma.$transaction(async tx => {
     await lockAdmin(tx, id);
     await tx.$executeRaw`DELETE FROM "AdminSession" WHERE "tokenHash" = ${digest(token)} AND "adminId" = ${id}`;
+    if (deviceId) {
+      await tx.$executeRaw`DELETE FROM "PushDevice" WHERE id=${deviceId} AND "adminId"=${id}`;
+    }
+    if (endpointHash) {
+      await tx.$executeRaw`DELETE FROM "PushDevice" WHERE "adminId"=${id}
+        AND encode(sha256(convert_to(endpoint,'UTF8')),'hex')=${endpointHash}`;
+    }
     await audit("LOGOUT", id, tx);
   });
 }

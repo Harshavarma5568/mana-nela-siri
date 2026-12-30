@@ -433,15 +433,16 @@ test("paid inbox is private, paged and read changes are idempotent",async()=>{
   assert.equal((await call(path,{id:"n",read:true,adminId:"other"})).status,400);
 });
 test("anonymous access denied across business routes", async () => {
-  for (const route of ["payments", "notifications", "notifications/inbox", "notifications/inbox/stream", "reports", "exports/orders", "settings"])
+  for (const route of ["payments", "notifications", "notifications/inbox", "notifications/inbox/stream", "notifications/push", "reports", "exports/orders", "settings"])
     assert.equal((await call("admin/" + route, undefined, { Cookie: "" })).status, 401);
 });
 test("forbidden role, missing CSRF and foreign origin cannot mutate", async () => {
-  for (const path of ["payments/p/review", "notifications/retry", "notifications/inbox", "settings"]) {
+  for (const path of ["payments/p/review", "notifications/retry", "notifications/inbox", "notifications/push", "settings"]) {
     assert.equal((await call("admin/" + path, {}, { "X-Admin-CSRF": "" })).status, 403);
     assert.equal((await call("admin/" + path, {}, { Origin: "https://other.test" })).status, 403);
   }
   role = "forbidden";
+  assert.equal((await call("admin/notifications/push", {})).status, 403);
   assert.equal((await call("admin/reports")).status, 403);
 });
 test("payment review writes audit only and rejects mark-paid payload", async () => {

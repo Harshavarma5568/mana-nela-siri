@@ -13,6 +13,7 @@ const credentials = { email: "owner@example.test", password };
 const initial = { id: "owner", email: credentials.email, passwordHash: await hashPassword(password),
   role: "OWNER", isActive: true };
 let user: typeof initial | null = null;
+const devices = new Map<string,string>();
 const sessions = new Map<string, any>();
 const events: any[] = [];
 let locked = false;
@@ -41,6 +42,16 @@ const db = {
   },
   $executeRaw(strings: TemplateStringsArray,...args: any[]) {
     const sql = strings.join("?");
+    if (sql.includes("sha256(convert_to(endpoint")) {
+      for (const [id,owner] of devices)
+        if (owner === args[0] && digest("endpoint-"+id) === args[1]) devices.delete(id);
+      return 1;
+    }
+    if (sql.startsWith('DELETE FROM "PushDevice"')) {
+      assert.match(sql,/WHERE id=\? AND "adminId"=\?/);
+      if (devices.get(args[0]) === args[1]) devices.delete(args[0]);
+      return 1;
+    }
     if (sql.startsWith("LOCK TABLE")) { locked = true; return 0; }
     if (sql.startsWith("INSERT")) {
       const [key,adminId,idleExpiresAt,expiresAt] = args;
@@ -79,6 +90,7 @@ test.after(() => { server.close(); });
 test.beforeEach(() => {
   client++;
   sessions.clear();
+  devices.clear();
   events.length = 0;
   user = {...initial};
   locked = false;
@@ -188,6 +200,39 @@ test("origin, preflight and CSRF controls protect login and logout",async () => 
   assert.equal(loggedOut.data.status,"unauthorized");
   assert.match(loggedOut.set,/Expires=.*1970/);
   await call("session",401,undefined,cookie);
+});
+
+test("manual revocation is owner scoped and logout selects only this browser after re-login", async () => {
+  const local = "ac482c88-8810-4f7d-8b11-ad9f94217c3a";
+  const remote = "81d9552e-0dc2-4dbf-aba5-fffb63dcaf61";
+  const foreign = "0c131cdf-77f3-4693-aed0-2825d89479bd";
+  devices.set(local, initial.id);
+  devices.set(remote, initial.id);
+  devices.set(foreign, "other");
+  const marker = "__Host-mns-owner-push=" + local;
+  await call("notifications/push",401,undefined,marker);
+  const first = await login();
+  sessions.values().next().value.idleExpiresAt = new Date(0);
+  await call("session",401,undefined,first.cookie+"; "+marker);
+  assert.equal(devices.size,3);
+  const {cookie,data} = await login();
+  const cookies = cookie+"; "+marker;
+  await call("notifications/push",200,{revoke:foreign},cookies,data.csrfToken);
+  assert.equal(devices.size,3);
+  await call("notifications/push",200,{revoke:remote},cookies,data.csrfToken);
+  assert.deepEqual([...devices.keys()],[local,foreign]);
+  devices.set(remote,initial.id);
+  await call("logout",200,{},cookies,data.csrfToken);
+  assert.deepEqual([...devices.keys()],[foreign,remote]);
+});
+
+test("logout can match the browser subscription after loss of its marker", async () => {
+  devices.set("phone", initial.id);
+  devices.set("desktop", initial.id);
+  const {cookie,data} = await login();
+  await call("logout",400,{endpointHash:"invalid"},cookie,data.csrfToken);
+  await call("logout",200,{endpointHash:digest("endpoint-phone")},cookie,data.csrfToken);
+  assert.deepEqual([...devices.keys()],["desktop"]);
 });
 
 test("password change requires current password and revokes every session",async () => {

@@ -1,17 +1,19 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { prisma } from "../config/prisma.js";
-import { batch, config } from "./queue.js";
+import { pushBatch } from "./pushQueue.js";
+import { vapid } from "./webPush.js";
 
 const controller = new AbortController();
 const stop = () => controller.abort();
 process.once("SIGTERM", stop);
 process.once("SIGINT", stop);
 try {
-  const c = config();
+  const c = vapid();
+  if (!c) throw Error("Push is unconfigured");
   let wait = 2000;
   while (!controller.signal.aborted) {
     try {
-      await batch(c, controller.signal);
+      await pushBatch(c, controller.signal);
       wait = 2000;
     } catch {
       process.stderr.write("Notification batch failed.\n");

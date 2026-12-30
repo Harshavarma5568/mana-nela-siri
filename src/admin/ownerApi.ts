@@ -5,6 +5,32 @@ import { decodeSession } from './session'
 import { record, text, Conflict, InvalidEdit } from './validation'
 import type { InventoryData } from './inventory'
 
+// A browser can retain its push subscription after clearing the API cookie.
+// Never delay sign-out indefinitely or send the capability URL to logout.
+async function logoutDevice() {
+  if (typeof navigator === 'undefined' || !navigator.serviceWorker) return {}
+  const lookup = async () => {
+    const registration = await navigator.serviceWorker.getRegistration(
+      import.meta.env.BASE_URL + 'admin',
+    )
+    const subscription = await registration?.pushManager?.getSubscription()
+    if (!subscription) return {}
+    const bytes = await crypto.subtle.digest(
+      'SHA-256',
+      new TextEncoder().encode(subscription.endpoint),
+    )
+    return {
+      endpointHash: Array.from(new Uint8Array(bytes), byte =>
+        byte.toString(16).padStart(2, '0'),
+      ).join(''),
+    }
+  }
+  return Promise.race([
+    lookup().catch(() => ({})),
+    new Promise(resolve => setTimeout(() => resolve({}), 1000)),
+  ])
+}
+
 export class AccessDenied extends Error {}
 export function ownerApi(origin: string, expired: () => void) {
   const url = new URL(origin)
@@ -204,7 +230,7 @@ export function ownerApi(origin: string, expired: () => void) {
     async end(password?: { currentPassword: string; newPassword: string }) {
       const result = await send(
         password ? 'password' : 'logout',
-        password ?? {},
+        password ?? (await logoutDevice()),
       )
       if (result.status !== 'unauthorized') throw Error()
       csrf = ''

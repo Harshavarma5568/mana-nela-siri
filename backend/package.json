@@ -5,7 +5,7 @@
   "main": "index.js",
   "scripts": {
     "lint": "eslint src --max-warnings 0",
-    "test": "node --experimental-test-module-mocks --import tsx --test src/workers/__tests__/webhook-refund-policy.test.ts src/workers/__tests__/webhook-retry-policy.test.ts src/workers/__tests__/webhook-ownership.test.ts src/routes/__tests__/catalogue.test.ts src/routes/__tests__/shipping.test.ts src/inventory-worker/inventory.test.ts src/routes/__tests__/payment.test.ts src/owner/owner.test.ts src/owner/orders.test.ts src/owner/business.test.ts src/owner/imageStorage.test.ts",
+    "test": "node --experimental-test-module-mocks --import tsx --test src/workers/__tests__/webhook-refund-policy.test.ts src/workers/__tests__/webhook-retry-policy.test.ts src/workers/__tests__/webhook-ownership.test.ts src/routes/__tests__/catalogue.test.ts src/routes/__tests__/shipping.test.ts src/inventory-worker/inventory.test.ts src/routes/__tests__/payment.test.ts src/owner/owner.test.ts src/owner/orders.test.ts src/owner/business.test.ts src/owner/imageStorage.test.ts src/notifications/push.test.ts",
     "notifications:dev": "tsx src/notifications/worker.ts",
     "notifications:start": "node dist/notifications/worker.js",
     "owner:provision": "tsx src/owner/bootstrap.ts",

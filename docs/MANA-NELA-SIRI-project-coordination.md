@@ -314,3 +314,7 @@ See [the stabilization report](integration-acceptance.md) for launch requirement
 ### Phase 5 business rules
 
 See [Phase 5 completion and authorized workflow](phase5-completion.md) for the pending catalogue migration, postal import, acceptance evidence and commercial decisions. Pair the frontend and backend releases. No live migration or payment was run in this batch.
+
+### Owner Web Push
+
+See [background alert setup and acceptance](admin-push.md). The push migration needs approval before application. Provision the same VAPID signing key for the API and notification worker and verify real devices before rollout.

@@ -1,3 +1,4 @@
+import { PushControl } from './PushControl'
 import { useEffect, useRef, useState } from 'react'
 import { Bell } from 'lucide-react'
 import { formatINR } from '../currency'
@@ -6,6 +7,7 @@ import type { OwnerApi } from './ownerApi'
 import { record } from './validation'
 
 const endpoint = 'notifications/inbox'
+const linkedOrder = () => /^#paid=(MNS-[\w-]{1,124})$/.exec(location.hash)?.[1]
 type Entry = {
   id: string
   orderNumber: string
@@ -82,7 +84,20 @@ function Details({ api, number }: { api: OwnerApi; number: string }) {
 }
 
 export function PaidInbox({ api, origin }: { api: OwnerApi; origin: string }) {
-  const [open, setOpen] = useState(false)
+  const [linked, setLinked] = useState(linkedOrder)
+  const [open, setOpen] = useState(!!linked)
+  useEffect(() => {
+    function openLinkedOrder() {
+      const number = linkedOrder()
+      if (!number) return
+      history.replaceState(null, '', location.pathname + location.search)
+      setLinked(number)
+      setOpen(true)
+    }
+    openLinkedOrder()
+    window.addEventListener('hashchange', openLinkedOrder)
+    return () => window.removeEventListener('hashchange', openLinkedOrder)
+  }, [])
   const [page, setPage] = useState(1)
   const [data, setData] = useState<Inbox>()
   const [detail, setDetail] = useState('')
@@ -90,18 +105,21 @@ export function PaidInbox({ api, origin }: { api: OwnerApi; origin: string }) {
   const [failed, setFailed] = useState(false)
   const [message, setMessage] = useState('')
   const [saving, setSaving] = useState(false)
-  const [sound, setSound] = useState(false)
   const [volume, setVolume] = useState(0.8)
   const audio = useRef<HTMLAudioElement | null>(null)
-  const enabling = useRef(false)
   const latest = useRef<string | null | undefined>(undefined)
   const refresh = useRef(() => {})
-  useEffect(
-    () => () => {
-      audio.current?.pause()
-    },
-    [],
-  )
+  useEffect(() => {
+    const player = new Audio(
+      import.meta.env.BASE_URL + 'sounds/mns-order-chime.wav',
+    )
+    player.volume = 0.8
+    audio.current = player
+    return () => {
+      player.pause()
+      audio.current = null
+    }
+  }, [])
   useEffect(() => {
     let pending: AbortController | undefined
     const load = async () => {
@@ -174,33 +192,6 @@ export function PaidInbox({ api, origin }: { api: OwnerApi; origin: string }) {
       setSaving(false)
     }
   }
-  async function toggleSound() {
-    setMessage('')
-    if (sound) {
-      audio.current?.pause()
-      audio.current = null
-      setSound(false)
-      return
-    }
-    if (enabling.current) return
-    enabling.current = true
-    try {
-      const player = new Audio(
-        import.meta.env.BASE_URL + 'sounds/mns-order-chime.wav',
-      )
-      player.volume = volume
-      audio.current = player
-      await chime(player)
-      setSound(true)
-    } catch {
-      audio.current?.pause()
-      audio.current = null
-      setSound(false)
-      setMessage('Sound is unavailable in this browser.')
-    } finally {
-      enabling.current = false
-    }
-  }
   function move(next: number) {
     setDetail('')
     setData(undefined)
@@ -231,9 +222,14 @@ export function PaidInbox({ api, origin }: { api: OwnerApi; origin: string }) {
         <div>
           <h2>Paid orders</h2>
           <small>{live ? 'Live updates' : 'Checking every 10 seconds'}</small>
-          <button aria-pressed={sound} onClick={() => void toggleSound()}>
-            Sound {sound ? 'on' : 'off'}
-          </button>
+          <PushControl api={api} />
+          {linked && (
+            <article>
+              <h3>{linked}</h3>
+              <Details key={linked} api={api} number={linked} />
+              <button onClick={() => setLinked(undefined)}>Close order</button>
+            </article>
+          )}
           <label>
             Notification volume: {Math.round(volume * 100)}%
             <input
@@ -250,7 +246,6 @@ export function PaidInbox({ api, origin }: { api: OwnerApi; origin: string }) {
             />
           </label>
           <button
-            disabled={!sound}
             onClick={() => {
               setMessage('')
               if (audio.current)
