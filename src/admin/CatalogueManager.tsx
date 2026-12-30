@@ -31,9 +31,7 @@ function Products({
     p =>
       (!category || p.categoryId === category) &&
       (!status || p.status === status) &&
-      (p.name + ' ' + p.slug)
-        .toLowerCase()
-        .includes(query.trim().toLowerCase()),
+      p.name.toLowerCase().includes(query.trim().toLowerCase()),
   )
   const pages = Math.max(1, Math.ceil(rows.length / pageSize))
   const current = Math.min(page, pages - 1)
@@ -44,7 +42,7 @@ function Products({
           Search
           <input
             type="search"
-            placeholder="Product name or slug"
+            placeholder="Product name"
             value={query}
             onChange={event => {
               setPage(0)
@@ -116,9 +114,7 @@ function Products({
                           )}
                           <div>
                             {p.name}
-                            <small>
-                              {p.slug} · {p.variantIds.length} variants
-                            </small>
+                            <small>{p.variantIds.length} pack sizes</small>
                           </div>
                         </div>
                       </th>
@@ -352,7 +348,11 @@ export function CatalogueManager({
         )}
       </div>
       {!client.simulate ? (
-        <button disabled={busy} onClick={() => void run()}>
+        <button
+          className="cm-refresh"
+          disabled={busy}
+          onClick={() => void run()}
+        >
           Refresh
         </button>
       ) : (
@@ -396,17 +396,13 @@ export function CatalogueManager({
           />
         )
       ) : (
-        <Panel
-          title="Category order"
-          aside="Hide categories to retain their history"
-        >
+        <Panel title="Category order">
           {!data.categories.length && <p>No categories yet.</p>}
           {data.categories.map((c, index) => (
             <div key={c.id} className="cm-category">
               <div>
                 <strong>{c.name}</strong>
                 <small>
-                  {c.slug} ·{' '}
                   {data.products.filter(p => p.categoryId === c.id).length}{' '}
                   products · {c.visible ? 'Visible' : 'Hidden'}
                 </small>

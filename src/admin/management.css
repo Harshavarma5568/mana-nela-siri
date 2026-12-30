@@ -198,3 +198,79 @@
     }
   }
 }
+
+.owner-app .cm {
+  & .oa-heading {
+    margin-bottom: 12px;
+  }
+  & .oa-heading h1 {
+    margin-bottom: 0;
+  }
+  & .cm-refresh {
+    margin-bottom: 14px;
+  }
+  & .cm-filters {
+    padding: 14px;
+    background: #f6f8f5;
+    border: 1px solid var(--oa-line);
+    border-radius: 10px;
+  }
+  & .cm-scroll {
+    border: 1px solid var(--oa-line);
+    border-radius: 10px;
+    padding: 0;
+  }
+  & table thead {
+    background: #f2f6f2;
+  }
+  & th,
+  & td {
+    padding: 12px;
+  }
+  & tbody tr:hover {
+    background: #f8faf7;
+  }
+  & .cm-name img {
+    border: 1px solid var(--oa-line);
+    border-radius: 7px;
+    background: #fafbf9;
+  }
+  & .cm-category {
+    padding: 15px 0;
+  }
+  & .cm-actions {
+    flex-wrap: wrap;
+  }
+  & .cm-actions button:first-child:not(:disabled) {
+    border-color: #a5beb0;
+  }
+  & dialog {
+    background: white;
+    border: 1px solid var(--oa-line);
+    box-shadow: 0 20px 80px #102e2940;
+  }
+  & .cm-advanced {
+    border: 1px solid var(--oa-line);
+    border-radius: 8px;
+    padding: 12px;
+  }
+  & .cm-advanced summary {
+    cursor: pointer;
+    font-weight: 600;
+  }
+  & .cm-advanced label {
+    margin-top: 12px;
+  }
+  & dialog footer {
+    padding-top: 14px;
+    border-top: 1px solid var(--oa-line);
+  }
+  @media (max-width: 700px) {
+    & .cm-filters {
+      padding: 10px;
+    }
+    & dialog footer > button {
+      flex: 1 1 auto;
+    }
+  }
+}

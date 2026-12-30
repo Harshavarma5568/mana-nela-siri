@@ -74,8 +74,10 @@ export async function accept({ site, api, policy, client, credentials }) {
       await button('My Orders').click()
       await page.getByRole('heading', { name: 'My Orders' }).waitFor()
       await fits()
-      await page.goto(root + 'admin')
+      const ownerLogin = page.getByRole('link', { name: 'Owner login', exact: true })
+      await ownerLogin.click()
       await button('Sign in').waitFor()
+      await page.getByRole('link', { name: 'View website', exact: true }).waitFor()
       await fits()
     }
     {
@@ -261,7 +263,18 @@ export async function accept({ site, api, policy, client, credentials }) {
       )
       assert.equal(await tab.getAttribute('aria-current'), 'page')
       await fits()
+      if (section === 'Products' || section === 'Categories') {
+        await button(section === 'Products' ? 'Add product' : 'Add category').click()
+        const editor = page.getByRole('dialog')
+        await editor.getByLabel('Name', { exact: true }).waitFor()
+        assert.equal(await editor.locator('input[name=slug]').count(), 0)
+        await editor.getByRole('button', { name: 'Cancel', exact: true }).click()
+        await editor.waitFor({ state: 'hidden' })
+      }
     }
+    const website = nav.getByRole('link', { name: 'View website', exact: true })
+    assert.equal(new URL(await website.getAttribute('href'), site).href, root)
+    console.log('Owner access links and simplified catalogue forms verified.')
     // Disable only the stream in this test page. Require a second automatic GET.
     await page.addInitScript(() => {
       Object.defineProperty(window, 'EventSource', {

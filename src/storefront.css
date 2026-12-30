@@ -493,7 +493,17 @@
       width: 100%;
     }
   }
+  .bottom-bar .mns-owner-login {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    font-size: 0.85rem;
+    text-decoration: underline;
+    text-underline-offset: 4px;
+    color: inherit;
+  }
   .bottom-bar .social-links a:focus-visible,
+  .bottom-bar .mns-owner-login:focus-visible,
   .bottom-bar button:focus-visible {
     outline-color: var(--saffron);
   }

@@ -365,6 +365,12 @@ export function ApiStore({ origin }: { origin: string }) {
                 .join(' \u00b7 ')}
             </span>
             <button onClick={shop}>Shop oils</button>
+            <a
+              className="mns-owner-login"
+              href={import.meta.env.BASE_URL + 'admin'}
+            >
+              Owner login
+            </a>
             <SocialLinks />
           </footer>
         </main>

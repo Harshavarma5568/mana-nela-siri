@@ -1,5 +1,12 @@
 import { useRef, useState, type ReactNode } from 'react'
-import { Menu, X, ChevronRight, LogOut, type LucideIcon } from 'lucide-react'
+import {
+  Menu,
+  X,
+  ChevronRight,
+  LogOut,
+  ExternalLink,
+  type LucideIcon,
+} from 'lucide-react'
 import './owner.css'
 export function WorkspaceShell<T extends string>({
   sections,
@@ -7,6 +14,7 @@ export function WorkspaceShell<T extends string>({
   select,
   logout,
   exit,
+  websiteLink = false,
   children,
 }: {
   sections: readonly (readonly [T, LucideIcon])[]
@@ -14,6 +22,7 @@ export function WorkspaceShell<T extends string>({
   select: (label: T) => boolean
   logout: () => void
   exit: string
+  websiteLink?: boolean
   children: ReactNode
 }) {
   const [open, setOpen] = useState(false)
@@ -41,7 +50,7 @@ export function WorkspaceShell<T extends string>({
         <div className="oa-brand">
           <img src={import.meta.env.BASE_URL + 'optimized/logo.webp'} alt="" />
           <div>
-            Mana Nela Siri<small>Owner workspace</small>
+            Mana Nela Siri<small>Owner admin</small>
           </div>
           <button
             ref={toggle}
@@ -68,6 +77,12 @@ export function WorkspaceShell<T extends string>({
               {label}
             </button>
           ))}
+          {websiteLink && (
+            <a className="oa-store-link" href={import.meta.env.BASE_URL}>
+              <ExternalLink size={18} aria-hidden="true" />
+              View website
+            </a>
+          )}
           <button
             className="oa-exit"
             onClick={() => {

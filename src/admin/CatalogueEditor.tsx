@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowUp, ArrowDown, Trash2 } from 'lucide-react'
 import { imageTypes, readImage } from './productImages'
+import { catalogueIdentity } from './catalogueSlug'
 import type {
   Category,
   Product,
@@ -47,29 +48,18 @@ export function MoveButtons({
     </>
   )
 }
-function IdentityFields({ name, slug }: { name?: string; slug?: string }) {
+function IdentityFields({ name }: { name?: string }) {
   return (
-    <div className="cm-pair">
-      <label>
-        Name
-        <input name="name" required defaultValue={name} />
-      </label>
-      <label>
-        Slug
-        <input
-          name="slug"
-          required
-          maxLength={160}
-          defaultValue={slug}
-          placeholder="lowercase-with-hyphens"
-        />
-      </label>
-    </div>
+    <label>
+      Name
+      <input name="name" required maxLength={120} defaultValue={name} />
+    </label>
   )
 }
 function ProductFields({
   product,
   categories,
+  products,
   live,
   images,
   change,
@@ -77,12 +67,28 @@ function ProductFields({
 }: {
   product?: Product
   categories: Category[]
+  products: Product[]
   live: boolean
   images: Content['images']
   change: (next: Content['images']) => void
   loading: (busy: boolean) => void
 }) {
   const [error, setError] = useState('')
+  const library = new Map<string, string>(
+    [
+      ['coconut-oil', 'Coconut Oil'],
+      ['kusuma-oil', 'Kusuma Oil'],
+      ['pure-peanut-oil', 'Peanut Oil'],
+      ['sesame-oil', 'Sesame Oil'],
+      ['sunflower-oil', 'Sunflower Oil'],
+    ].map(([file, name]) => [
+      import.meta.env.BASE_URL + 'optimized/' + file + '.webp',
+      name,
+    ]),
+  )
+  for (const item of products)
+    for (const image of item.images)
+      library.set(image.imageUrl, image.altText || item.name)
   function update(next: Content['images']) {
     change(next.map((image, sortOrder) => ({ ...image, sortOrder })))
   }
@@ -101,7 +107,7 @@ function ProductFields({
   }
   return (
     <>
-      <IdentityFields name={product?.name} slug={product?.slug} />
+      <IdentityFields name={product?.name} />
       <label>
         Category
         <select
@@ -123,26 +129,28 @@ function ProductFields({
         <textarea
           name="description"
           rows={3}
+          maxLength={5000}
           defaultValue={product?.description}
         />
       </label>
-      <label>
-        Product images
-        <input
-          disabled={live}
-          type="file"
-          multiple
-          accept={imageTypes.join(',')}
-          onChange={event => {
-            const files = Array.from(event.target.files ?? [])
-            event.target.value = ''
-            if (files.length) void add(files)
-          }}
-        />
-      </label>
+      {!live && (
+        <label>
+          Product images
+          <input
+            type="file"
+            multiple
+            accept={imageTypes.join(',')}
+            onChange={event => {
+              const files = Array.from(event.target.files ?? [])
+              event.target.value = ''
+              if (files.length) void add(files)
+            }}
+          />
+        </label>
+      )}
       {live ? (
         <label>
-          Uploads unavailable. Choose an existing image
+          Product images (existing library)
           <select
             value=""
             disabled={images.length >= 12}
@@ -152,28 +160,25 @@ function ProductFields({
                   ...images,
                   {
                     id: crypto.randomUUID(),
-                    imageUrl:
-                      import.meta.env.BASE_URL +
-                      'optimized/' +
-                      e.target.value +
-                      '.webp',
-                    altText: '',
+                    imageUrl: e.target.value,
+                    altText: library.get(e.target.value) ?? '',
                     sortOrder: images.length,
                   },
                 ])
             }}
           >
             <option value="">Choose image</option>
-            {[
-              'coconut-oil',
-              'kusuma-oil',
-              'pure-peanut-oil',
-              'sesame-oil',
-              'sunflower-oil',
-            ].map(name => (
-              <option key={name}>{name}</option>
+            {[...library].map(([url, name]) => (
+              <option
+                key={url}
+                value={url}
+                disabled={images.some(image => image.imageUrl === url)}
+              >
+                {name}
+              </option>
             ))}
           </select>
+          <small>Choose an existing image. New uploads are not enabled.</small>
         </label>
       ) : (
         <small>
@@ -185,7 +190,7 @@ function ProductFields({
         <div key={image.id} className="cm-image">
           <img src={image.imageUrl} alt={image.altText || 'Product preview'} />
           <label>
-            Alt text {index + 1}
+            Image description {index + 1}
             <input
               value={image.altText ?? ''}
               onChange={event =>
@@ -218,18 +223,26 @@ function ProductFields({
           </div>
         </div>
       ))}
-      <label>
-        SEO title
-        <input name="seoTitle" defaultValue={product?.seoTitle} />
-      </label>
-      <label>
-        SEO description
-        <textarea
-          name="seoDescription"
-          rows={2}
-          defaultValue={product?.seoDescription}
-        />
-      </label>
+      <details className="cm-advanced">
+        <summary>Search engine settings</summary>
+        <label>
+          SEO title
+          <input
+            name="seoTitle"
+            maxLength={100}
+            defaultValue={product?.seoTitle}
+          />
+        </label>
+        <label>
+          SEO description
+          <textarea
+            name="seoDescription"
+            rows={2}
+            maxLength={320}
+            defaultValue={product?.seoDescription}
+          />
+        </label>
+      </details>
     </>
   )
 }
@@ -257,6 +270,12 @@ export function CatalogueEditor({
     editor.kind === 'product' ? (editor.product?.images ?? []) : [],
   )
   const [reading, setReading] = useState(false)
+  const [identityError, setIdentityError] = useState('')
+  const [categoryKey] = useState(() =>
+    editor.kind === 'category' && !editor.category
+      ? crypto.randomUUID().replaceAll('-', '').slice(0, 16)
+      : '',
+  )
   useEffect(() => {
     const node = modal.current!
     node.showModal()
@@ -299,7 +318,38 @@ export function CatalogueEditor({
             })
           const fields = new FormData(event.currentTarget)
           const field = (key: string) => String(fields.get(key) ?? '').trim()
-          const identity = { name: field('name'), slug: field('slug') }
+          const name = field('name')
+          setIdentityError('')
+          if (!name) {
+            setIdentityError('Enter a name.')
+            return
+          }
+          if (
+            editor.kind === 'category' &&
+            data.categories.some(
+              category =>
+                category.id !== editor.category?.id &&
+                category.name.trim().toLowerCase() === name.toLowerCase(),
+            )
+          ) {
+            setIdentityError('A category with this name already exists.')
+            return
+          }
+          const identity =
+            editor.kind === 'category'
+              ? catalogueIdentity(
+                  name,
+                  'category',
+                  editor.category,
+                  data.categories,
+                  categoryKey,
+                )
+              : catalogueIdentity(
+                  name,
+                  'product',
+                  editor.product,
+                  data.products,
+                )
           if (editor.kind === 'category')
             return save({
               kind: 'category',
@@ -324,15 +374,12 @@ export function CatalogueEditor({
           )
         }}
       >
-        <small>{live ? 'Live catalogue' : 'Development preview'}</small>
+        {!live && <small>Development preview</small>}
         <h2 id="cm-title">{title}</h2>
         <fieldset disabled={busy || reading}>
           {editor.kind === 'category' ? (
             <>
-              <IdentityFields
-                name={editor.category?.name}
-                slug={editor.category?.slug}
-              />
+              <IdentityFields name={editor.category?.name} />
               <label className="cm-check">
                 <input
                   type="checkbox"
@@ -346,6 +393,7 @@ export function CatalogueEditor({
             <ProductFields
               product={editor.product}
               categories={data.categories}
+              products={data.products}
               live={live}
               images={images}
               change={setImages}
@@ -361,6 +409,7 @@ export function CatalogueEditor({
             </p>
           )}
         </fieldset>
+        {identityError && <p role="alert">{identityError}</p>}
         {feedback}
         <footer>
           <button type="button" disabled={busy} onClick={close}>

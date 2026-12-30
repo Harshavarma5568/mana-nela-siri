@@ -22,10 +22,10 @@ import type { Snapshot } from './management'
 
 const sections = [
   ['Dashboard', LayoutDashboard],
+  ['Orders', ClipboardList],
   ['Products', Package],
   ['Categories', Shapes],
   ['Inventory', Boxes],
-  ['Orders', ClipboardList],
   ['Payments', CreditCard],
   ['Reports', ChartColumn],
   ['Settings', Settings],
@@ -55,32 +55,20 @@ function Overview({ api }: { api: OwnerApi }) {
   return (
     <>
       <h1>Dashboard</h1>
-      <div className="oa-metrics">
+      <div className="oa-metrics oa-live-metrics">
         <Metric
           icon={Package}
-          label="Published"
+          label="Published products"
           value={data.products.filter(p => p.status === 'Published').length}
-          note="Products"
-        />
-        <Metric
-          icon={Shapes}
-          label="Categories"
-          value={data.categories.length}
-          note="Including hidden"
-        />
-        <Metric
-          icon={Boxes}
-          label="Reserved"
-          value={rows.reduce((sum, row) => sum + row.reserved, 0)}
-          note="Units across all variants"
+          note="Visible on the website"
         />
         <Metric
           icon={TriangleAlert}
-          label="At or below threshold"
+          label="Low stock"
           value={
             rows.filter(r => r.active && r.available <= r.threshold).length
           }
-          note="Enabled variants"
+          note="Active pack sizes needing attention"
         />
       </div>
     </>
@@ -95,7 +83,7 @@ function Credentials({
 }) {
   return (
     <div className="oa-auth">
-      <Panel title={change ? 'Change password' : 'Mana Nela Siri'}>
+      <Panel title={change ? 'Change password' : 'Owner login'}>
         <form
           onSubmit={event => {
             event.preventDefault()
@@ -142,6 +130,11 @@ function Credentials({
             {change ? 'Change password and sign out' : 'Sign in'}
           </button>
         </form>
+        {!change && (
+          <a className="oa-auth-link" href={import.meta.env.BASE_URL}>
+            View website
+          </a>
+        )}
       </Panel>
     </div>
   )
@@ -279,6 +272,7 @@ export default function LiveOwner({ origin }: { origin: string }) {
           current={section}
           logout={() => void act()}
           exit="Sign out"
+          websiteLink
         >
           <PaidInbox api={api} origin={origin} />
           {section === 'Dashboard' ? (
