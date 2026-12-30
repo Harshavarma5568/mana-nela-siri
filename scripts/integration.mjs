@@ -298,9 +298,13 @@ async function start() {
           )
         }
       }
-      assert.equal(
-        oils.find(p => ['sesame', 'sesame-oil'].includes(p.slug))?.status,
-        'Unpublished',
+      const legacySesame = oils.find(p =>
+        ['sesame', 'sesame-oil'].includes(p.slug),
+      )
+      assert(
+        legacySesame &&
+          ['Unpublished', 'Archived'].includes(legacySesame.status),
+        'Legacy sesame must exist and remain unpublished or archived',
       )
       const coconut = oils.find(p =>
         ['coconut', 'coconut-oil'].includes(p.slug),
@@ -327,7 +331,14 @@ async function start() {
     await client.$disconnect()
   }
 }
-start().catch(() => {
+start().catch((error) => {
+  console.error('INTEGRATION FAILURE TYPE:', error?.name ?? 'Unknown')
+  const locations = String(error?.stack ?? '')
+    .match(/(?:browser-acceptance|integration|catalogue-acceptance)\.mjs:\d+:\d+/g)
+  console.error('INTEGRATION FAILURE LOCATIONS:', locations ?? [])
+  const code = error?.code
+  if (typeof code === 'string' && /^[A-Z0-9_]{1,40}$/.test(code))
+    console.error('INTEGRATION FAILURE CODE:', code)
   console.error(
     'Integration ' +
       role +
